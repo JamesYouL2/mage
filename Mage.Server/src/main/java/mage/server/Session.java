@@ -11,6 +11,7 @@ import mage.server.managers.ConfigSettings;
 import mage.server.managers.ManagerFactory;
 import mage.util.RandomUtil;
 import mage.util.ThreadUtils;
+import mage.util.XmageThreadFactory;
 import mage.utils.SystemUtil;
 import org.apache.log4j.Logger;
 import org.jboss.remoting.callback.AsynchInvokerCallbackHandler;
@@ -19,6 +20,10 @@ import org.jboss.remoting.callback.HandleCallbackException;
 import org.jboss.remoting.callback.InvokerCallbackHandler;
 
 import java.util.*;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.locks.ReentrantLock;
@@ -69,10 +74,12 @@ public class Session {
     private final Date timeConnected;
     private boolean isAdmin = false;
     private final AsynchInvokerCallbackHandler callbackHandler;
-    private boolean valid = true;
+    private volatile boolean valid = true;
 
     private final ReentrantLock lock;
-    private final ReentrantLock callBackLock;
+    // Per-session send queue with a dedicated writer thread: fireCallback never blocks the
+    // caller, callbacks are never dropped under contention, and delivery order is preserved.
+    private final ExecutorService callbackExecutor;
     private String lastCallbackInfo = "";
 
     public Session(ManagerFactory managerFactory, String sessionId, InvokerCallbackHandler callbackHandler) {
@@ -82,7 +89,12 @@ public class Session {
         this.isAdmin = false;
         this.timeConnected = new Date();
         this.lock = new ReentrantLock();
-        this.callBackLock = new ReentrantLock();
+        // single worker (preserves order), released after 30s idle so quiet sessions don't pin a thread
+        ThreadPoolExecutor executor = new ThreadPoolExecutor(1, 1, 30, TimeUnit.SECONDS,
+                new LinkedBlockingQueue<>(),
+                new XmageThreadFactory(ThreadUtils.THREAD_PREFIX_SESSION_CALLBACK + " " + sessionId));
+        executor.allowCoreThreadTimeOut(true);
+        this.callbackExecutor = executor;
     }
 
     public String registerUser(String userName, String password, String email) {
@@ -426,52 +438,67 @@ public class Session {
     }
 
     /**
-     * Send event/command to the client
+     * Send event/command to the client. Enqueues onto the per-session writer thread and
+     * returns immediately; queued callbacks are delivered in order and never dropped while
+     * the session is alive.
      */
     public void fireCallback(final ClientCallback call) {
-        boolean lockSet = false; // TODO: research about locks, why it here? 2023-12-06
-
-        try {
-            if (valid && callBackLock.tryLock(50, TimeUnit.MILLISECONDS)) {
-                lastCallbackInfo = call.getInfo();
-                call.setMessageId(messageId.incrementAndGet());
-                lockSet = true;
-                Callback callback = new Callback(call);
-                boolean sendAsync = SUPER_DUPER_BUGGY_AND_FASTEST_ASYNC_CONNECTION
-                        && call.getMethod().getType().canComeInAnyOrder();
-                callbackHandler.handleCallbackOneway(callback, sendAsync);
-            }
-        } catch (InterruptedException ex) {
-            // already sending another command (connection problem?)
-            // TODO: un-support multiple games/drafts at the same time?!?!?!?!
-            if (call.getMethod().equals(ClientCallbackMethod.GAME_INIT)
-                    || call.getMethod().equals(ClientCallbackMethod.START_GAME)) {
-                // it's ok, possible use cases:
-                // - user has connection problem so can't send game init (see sendInfoAboutPlayersNotJoinedYetAndTryToFixIt)
-            } else {
-                logger.warn("SESSION LOCK, possible connection problem - fireCallback - userId: "
-                        + userId + ", prev call: " + lastCallbackInfo + ", current call: " + call.getInfo(), ex);
-            }
-        } catch (HandleCallbackException ex) {
-            // general error
-            // can raise on server freeze or normal connection problem from a client side
-            // no need to print a full stack log here
-            logger.warn("SESSION CALLBACK EXCEPTION - " + ThreadUtils.findRootException(ex) + ", userId " + userId + ", messageId: " + call.getMessageId());
-
-            // do not send data anymore (user must reconnect)
-            this.valid = false;
-            managerFactory.sessionManager().disconnect(sessionId, DisconnectReason.LostConnection, true);
-        } catch (Throwable ex) {
-            logger.error("SESSION CALLBACK UNKNOWN EXCEPTION - " + ThreadUtils.findRootException(ex) + ", userId " + userId + ", messageId: " + call.getMessageId(), ex);
-
-            // do not send data anymore (user must reconnect)
-            this.valid = false;
-            managerFactory.sessionManager().disconnect(sessionId, DisconnectReason.LostConnection, true);
-        } finally {
-            if (lockSet) {
-                callBackLock.unlock();
-            }
+        if (!valid) {
+            logDroppedCallback("session invalid", call);
+            return;
         }
+        try {
+            // enqueue a private copy: broadcasts (e.g. ChatSession) pass one shared instance to
+            // every session, and each writer thread mutates its callback via setMessageId while
+            // another session's writer may be serializing the same object
+            final ClientCallback sessionCall = new ClientCallback(call);
+            callbackExecutor.execute(() -> sendCallback(sessionCall));
+        } catch (RejectedExecutionException ex) {
+            // session was shut down concurrently (disconnect)
+            logDroppedCallback("session closed", call);
+        }
+    }
+
+    /**
+     * Deliver a callback to the client. Runs only on the per-session writer thread.
+     */
+    private void sendCallback(final ClientCallback call) {
+        if (!valid) {
+            logDroppedCallback("session invalid", call);
+            return;
+        }
+        lastCallbackInfo = call.getInfo();
+        call.setMessageId(messageId.incrementAndGet());
+        try {
+            Callback callback = new Callback(call);
+            boolean sendAsync = SUPER_DUPER_BUGGY_AND_FASTEST_ASYNC_CONNECTION
+                    && call.getMethod().getType().canComeInAnyOrder();
+            callbackHandler.handleCallbackOneway(callback, sendAsync);
+        } catch (Throwable ex) {
+            if (ex instanceof HandleCallbackException) {
+                // can raise on server freeze or normal connection problem from a client side
+                // no need to print a full stack log here
+                logger.warn("SESSION CALLBACK EXCEPTION - " + ThreadUtils.findRootException(ex) + ", userId " + userId + ", messageId: " + call.getMessageId());
+            } else {
+                logger.error("SESSION CALLBACK UNKNOWN EXCEPTION - " + ThreadUtils.findRootException(ex) + ", userId " + userId + ", messageId: " + call.getMessageId(), ex);
+            }
+
+            // do not send data anymore (user must reconnect)
+            this.valid = false;
+            managerFactory.sessionManager().disconnect(sessionId, DisconnectReason.LostConnection, true);
+        }
+    }
+
+    private void logDroppedCallback(String reason, ClientCallback call) {
+        logger.warn("CALLBACK DROPPED (" + reason + ") - " + call.getMethod() + " - userId: " + userId + ", call: " + call.getInfo());
+    }
+
+    /**
+     * Stop the callback writer once the session is removed. Already-queued callbacks still
+     * drain (so a final error message can reach the client); new ones are rejected.
+     */
+    void shutdown() {
+        callbackExecutor.shutdown();
     }
 
     public UUID getUserId() {

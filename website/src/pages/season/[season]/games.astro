@@ -1,0 +1,48 @@
+---
+import Base from '../../../layouts/Base.astro';
+import GameListView from '../../../components/GameListView.astro';
+import SeasonNav from '../../../components/SeasonNav.astro';
+import {
+  buildAllSeasonStaticPaths,
+  loadSeasonGameEntries,
+  parseRequiredSeasonParam,
+} from '../../../utils/season-pages';
+import {
+  hasDraft as seasonHasDraft,
+  hasTournament as seasonHasTournament,
+  loadBenchmarkResults,
+} from '../../../utils/season-data';
+
+const minBlunderVersion = loadBenchmarkResults().minBlunderVersion;
+
+export function getStaticPaths() {
+  return buildAllSeasonStaticPaths();
+}
+
+const seasonNum = parseRequiredSeasonParam(Astro.params.season);
+
+// Regular-season games for this season
+const games = loadSeasonGameEntries(seasonNum).filter(g => !g.tournament);
+
+// Check for tournament existence for SeasonNav props
+const hasTournament = seasonHasTournament(seasonNum);
+const hasDraft = seasonHasDraft(seasonNum);
+---
+
+<Base title={`Season ${seasonNum} - Regular Season Games`} wide>
+  <SeasonNav season={seasonNum} active="games" hasTournament={hasTournament} hasDraft={hasDraft} />
+  <div class="games-content">
+    <GameListView
+      games={games}
+      minBlunderVersion={minBlunderVersion}
+      showSeasonFilter={false}
+      showSeasonBadge={false}
+    />
+  </div>
+</Base>
+
+<style>
+  .games-content {
+    max-width: 52rem;
+  }
+</style>

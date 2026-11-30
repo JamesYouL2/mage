@@ -65,7 +65,7 @@ public interface MageServer {
 
     void deckSave(String sessionId, UUID tableId, DeckCardLists deckList) throws MageException, GameException;
 
-    boolean roomWatchTable(String sessionId, UUID roomId, UUID tableId) throws MageException;
+    WatchResult roomWatchTable(String sessionId, UUID roomId, UUID tableId) throws MageException;
 
     boolean roomWatchTournament(String sessionId, UUID tableId) throws MageException;
 
@@ -108,7 +108,7 @@ public interface MageServer {
 
     void gameJoin(UUID gameId, String sessionId) throws MageException;
 
-    boolean gameWatchStart(UUID gameId, String sessionId) throws MageException;
+    WatchResult gameWatchStart(UUID gameId, String sessionId) throws MageException;
 
     void gameWatchStop(UUID gameId, String sessionId) throws MageException;
 

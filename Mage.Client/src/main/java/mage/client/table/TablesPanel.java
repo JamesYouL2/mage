@@ -7,6 +7,7 @@ import mage.client.SessionHandler;
 import mage.client.chat.ChatPanelBasic;
 import mage.client.components.MageComponents;
 import mage.client.dialog.*;
+import mage.client.util.AiPuppeteerConfig;
 import mage.client.util.GUISizeHelper;
 import mage.client.util.IgnoreList;
 import mage.client.util.MageTableRowSorter;
@@ -65,6 +66,10 @@ public class TablesPanel extends javax.swing.JPanel {
 
     private static final Logger LOGGER = Logger.getLogger(TablesPanel.class);
     private static final int[] DEFAULT_COLUMNS_WIDTH = {35, 150, 100, 50, 120, 180, 80, 120, 80, 60, 40, 40, 60};
+    private static final String AI_PUPPETEER_AUTO_START_PROP = "xmage.aiPuppeteer.autoStart";
+    private static final String AI_PUPPETEER_DECKS_DIR = "release/sample-decks/Commander";
+    private static boolean aiPuppeteerAutoStartTriggered = false;
+    private static boolean aiPuppeteerAutoWatchTriggered = false;
 
     // ping timeout (warning, must be less than UserManagerImpl.USER_CONNECTION_TIMEOUTS_CHECK_SECS)
     public static final int PING_SERVER_SECS = 20;
@@ -762,9 +767,12 @@ public class TablesPanel extends javax.swing.JPanel {
         this.roomId = roomId;
         UUID chatRoomId = null;
         if (SessionHandler.getSession() != null) {
-            btnQuickStart2Player.setVisible(SessionHandler.isTestMode());
-            btnQuickStart4Player.setVisible(SessionHandler.isTestMode());
-            btnQuickStartMCTS.setVisible(SessionHandler.isTestMode());
+            boolean testMode = SessionHandler.isTestMode();
+            boolean aiPuppeteerMode = SessionHandler.isAiPuppeteerMode();
+            btnQuickStart2Player.setVisible(testMode);
+            btnQuickStartMCTS.setVisible(testMode);
+            btnQuickStart4Player.setVisible(testMode || aiPuppeteerMode);
+            btnQuickStart4Player.setText(aiPuppeteerMode ? "Quick 4 AI Commander" : "Quick 4 player");
             gameChooser.init();
             chatRoomId = SessionHandler.getRoomChatId(roomId).orElse(null);
         }
@@ -785,6 +793,7 @@ public class TablesPanel extends javax.swing.JPanel {
             startUpdateTasks(true);
             this.setVisible(true);
             this.repaint();
+            maybeAutoStartAiPuppeteerGame();
         } else {
             hideTables();
         }
@@ -1681,6 +1690,217 @@ public class TablesPanel extends javax.swing.JPanel {
     }//GEN-LAST:event_btnNewTournamentActionPerformed
 
     private void createTestGame(String gameName, String gameType, boolean useMonteCarloAI) {
+        PlayerType aiType = useMonteCarloAI ? PlayerType.COMPUTER_MONTE_CARLO : PlayerType.COMPUTER_MAD;
+        int numPlayers = gameName.contains("2") || gameName.contains("Monte Carlo") ? 2 : 4;
+        createQuickGame(gameName, gameType, aiType, numPlayers, true);
+    }
+
+    private void createAiPuppeteerGame() {
+        AiPuppeteerConfig config = AiPuppeteerConfig.load();
+        createConfiguredAiPuppeteerGame(config);
+    }
+
+    private void createConfiguredAiPuppeteerGame(AiPuppeteerConfig config) {
+        TableView table;
+        try {
+            String testDeckFile = "test.dck";
+            File f = new File(testDeckFile);
+            if (!f.exists()) {
+                testDeckFile = DeckUtil.writeTextToTempFile(""
+                        + "5 Swamp" + System.lineSeparator()
+                        + "5 Forest" + System.lineSeparator()
+                        + "5 Island" + System.lineSeparator()
+                        + "5 Mountain" + System.lineSeparator()
+                        + "5 Plains");
+            }
+            DeckCardLists testDeck = DeckImporter.importDeckFromFile(testDeckFile, false);
+
+            int numPlayers = config.getPlayers().size();
+            // Only auto-pick decks for bots that don't already have a resolved deck path
+            int botsNeedingDecks = 0;
+            for (AiPuppeteerConfig.PlayerConfig p : config.getPlayers()) {
+                if (p.isBot() && (p.deck == null || p.deck.isEmpty())) {
+                    botsNeedingDecks++;
+                }
+            }
+            List<DeckCardLists> aiDecks = pickAiPuppeteerDecks(botsNeedingDecks);
+
+            String gameTypeStr = config.getGameType() != null ? config.getGameType() : "Commander Free For All";
+            String deckTypeStr = config.getDeckType() != null ? config.getDeckType() : "Variant Magic - Freeform Commander";
+            MatchOptions options = new MatchOptions("AI Puppeteer", gameTypeStr, numPlayers > 2);
+            for (AiPuppeteerConfig.PlayerConfig player : config.getPlayers()) {
+                options.getPlayerTypes().add(player.getPlayerType());
+            }
+            options.setDeckType(deckTypeStr);
+            options.setAttackOption(MultiplayerAttackOption.MULTIPLE);
+            options.setRange(RangeOfInfluence.ALL);
+            String winsNeededEnv = System.getenv("XMAGE_AI_PUPPETEER_WINS_NEEDED");
+            options.setWinsNeeded(winsNeededEnv != null ? Integer.parseInt(winsNeededEnv) : 1);
+            String timeLimitEnv = System.getenv("XMAGE_AI_PUPPETEER_MATCH_TIME_LIMIT");
+            options.setMatchTimeLimit(timeLimitEnv != null ? MatchTimeLimit.valueOf(timeLimitEnv) : MatchTimeLimit.NONE);
+            String bufferTimeEnv = System.getenv("XMAGE_AI_PUPPETEER_MATCH_BUFFER_TIME");
+            options.setMatchBufferTime(bufferTimeEnv != null ? MatchBufferTime.valueOf(bufferTimeEnv) : MatchBufferTime.NONE);
+            String customLifeEnv = System.getenv("XMAGE_AI_PUPPETEER_CUSTOM_START_LIFE");
+            if (customLifeEnv != null) {
+                options.setCustomStartLifeEnabled(true);
+                options.setCustomStartLife(Integer.parseInt(customLifeEnv));
+            }
+            String skipShuffleEnv = System.getenv("XMAGE_AI_PUPPETEER_SKIP_INIT_SHUFFLING");
+            if ("true".equalsIgnoreCase(skipShuffleEnv)) {
+                options.setSkipInitShuffling(true);
+            }
+            String choosingPlayerEnv = System.getenv("XMAGE_AI_PUPPETEER_CHOOSING_PLAYER");
+            if (choosingPlayerEnv != null && !choosingPlayerEnv.isEmpty()) {
+                options.setChoosingPlayerName(choosingPlayerEnv);
+            }
+            options.setFreeMulligans(gameTypeStr.toLowerCase().contains("commander") ? 1 : 0);
+            options.setSkillLevel(SkillLevel.CASUAL);
+            options.setRollbackTurnsAllowed(true);
+            options.setQuitRatio(100);
+            options.setMinimumRating(0);
+            options.setSpectatorsAllowed(true);
+            String serverAddress = SessionHandler.getSession().getServerHost();
+            options.setBannedUsers(IgnoreList.getIgnoredUsers(serverAddress));
+            String gameDir = System.getProperty("xmage.observer.gameDir");
+            if (gameDir != null) {
+                options.setGameLogDir(gameDir);
+            }
+            table = SessionHandler.createTable(roomId, options);
+
+            int deckIndex = 0;
+            for (AiPuppeteerConfig.PlayerConfig player : config.getPlayers()) {
+                String name = player.name != null ? player.name : ("Player " + (deckIndex + 1));
+                PlayerType playerType = player.getPlayerType();
+
+                // Determine deck to use: explicit deck path > random AI deck > test deck
+                DeckCardLists deckToUse;
+                if (player.deck != null && !player.deck.isEmpty()) {
+                    // Load specific deck from file - try multiple path resolutions
+                    String deckPath = player.deck;
+                    File deckFile = new File(deckPath);
+                    if (!deckFile.exists()) {
+                        // Try from parent directory (when running from Mage.Client/)
+                        deckFile = new File("../" + deckPath);
+                    }
+                    if (!deckFile.exists()) {
+                        LOGGER.error("AI Puppeteer: deck file not found: " + deckPath + " for " + name + ". Exiting.");
+                        System.exit(1);
+                    }
+                    try {
+                        deckToUse = DeckImporter.importDeckFromFile(deckFile.getPath(), false);
+                        LOGGER.info("AI Puppeteer: loaded deck from " + deckFile.getPath() + " for " + name);
+                    } catch (Exception ex) {
+                        LOGGER.error("AI Puppeteer: failed to load deck " + deckPath + " for " + name + ". Exiting.", ex);
+                        System.exit(1);
+                        throw new RuntimeException(ex); // unreachable, satisfies compiler
+                    }
+                } else if (player.isBot() && deckIndex < aiDecks.size()) {
+                    deckToUse = aiDecks.get(deckIndex);
+                } else {
+                    deckToUse = testDeck;
+                }
+
+                if (player.isHeadless()) {
+                    // Headless players (sleepwalker, pilot, replay, bridge) join via the headless client
+                    LOGGER.info("AI Puppeteer: slot reserved for headless client: " + name);
+                } else {
+                    boolean joined = SessionHandler.joinTable(roomId, table.getTableId(), name, playerType, 1, deckToUse, "");
+                    LOGGER.info("AI Puppeteer: joined " + name + " (" + playerType + ") -> " + joined);
+                }
+                if (player.isBot()) {
+                    deckIndex++;
+                }
+            }
+
+            // Only start match if there are no bridge slots (all bots)
+            if (config.getBridgeCount() == 0) {
+                SessionHandler.startMatch(roomId, table.getTableId());
+            } else {
+                LOGGER.info("AI Puppeteer: waiting for " + config.getBridgeCount() + " bridge client(s) to join table " + table.getTableId());
+                // Start a thread to wait for bridge clients and then start the match
+                final UUID finalTableId = table.getTableId();
+                Thread starter = new Thread(() -> {
+                    long deadline = System.currentTimeMillis() + TimeUnit.SECONDS.toMillis(600);
+                    while (System.currentTimeMillis() < deadline) {
+                        try {
+                            Collection<TableView> tables = SessionHandler.getTables(roomId);
+                            for (TableView tv : tables) {
+                                if (finalTableId.equals(tv.getTableId())) {
+                                    if (tv.getTableState() == TableState.READY_TO_START) {
+                                        LOGGER.info("AI Puppeteer: all players joined, starting match for table " + finalTableId);
+                                        SessionHandler.startMatch(roomId, finalTableId);
+                                        return;
+                                    }
+                                    break;
+                                }
+                            }
+                            Thread.sleep(1000);
+                        } catch (Exception e) {
+                            LOGGER.warn("AI Puppeteer: error polling for ready state", e);
+                        }
+                    }
+                    LOGGER.error("AI Puppeteer: timed out waiting for bridge clients to join table " + finalTableId + " (600s). Exiting.");
+                    System.exit(1);
+                }, "AIPuppeteer-MatchStarter");
+                starter.setDaemon(true);
+                starter.start();
+            }
+            maybeAutoWatchAiPuppeteerTable(table.getTableId());
+        } catch (HeadlessException ex) {
+            handleError(ex);
+        }
+    }
+
+    private void maybeAutoStartAiPuppeteerGame() {
+        if (aiPuppeteerAutoStartTriggered) {
+            return;
+        }
+        if (!SessionHandler.isAiPuppeteerMode()) {
+            return;
+        }
+        if (!Boolean.parseBoolean(System.getProperty(AI_PUPPETEER_AUTO_START_PROP, "false"))) {
+            return;
+        }
+        aiPuppeteerAutoStartTriggered = true;
+        SwingUtilities.invokeLater(this::createAiPuppeteerGame);
+    }
+
+    private void maybeAutoWatchAiPuppeteerTable(UUID tableId) {
+        if (aiPuppeteerAutoWatchTriggered) {
+            return;
+        }
+        if (!SessionHandler.isAiPuppeteerMode()) {
+            return;
+        }
+        aiPuppeteerAutoWatchTriggered = true;
+        Thread watcher = new Thread(() -> {
+            long deadline = System.currentTimeMillis() + TimeUnit.SECONDS.toMillis(600);
+            while (System.currentTimeMillis() < deadline) {
+                Collection<TableView> tables = SessionHandler.getTables(roomId);
+                for (TableView tableView : tables) {
+                    if (!tableId.equals(tableView.getTableId())) {
+                        continue;
+                    }
+                    if (TableState.DUELING.equals(tableView.getTableState())) {
+                        LOGGER.info("AI puppeteer auto-watch table " + tableId);
+                        SessionHandler.watchTable(roomId, tableId);
+                        return;
+                    }
+                }
+                try {
+                    Thread.sleep(1000);
+                } catch (InterruptedException ex) {
+                    Thread.currentThread().interrupt();
+                    return;
+                }
+            }
+            LOGGER.warn("AI puppeteer auto-watch timed out for table " + tableId);
+        }, "AIPuppeteer-AutoWatch");
+        watcher.setDaemon(true);
+        watcher.start();
+    }
+
+    private void createQuickGame(String gameName, String gameType, PlayerType aiType, int numPlayers, boolean includeHuman) {
         TableView table;
         try {
             String testDeckFile = "test.dck";
@@ -1696,14 +1916,18 @@ public class TablesPanel extends javax.swing.JPanel {
             }
             DeckCardLists testDeck = DeckImporter.importDeckFromFile(testDeckFile, false);
 
-            PlayerType aiType = useMonteCarloAI ? PlayerType.COMPUTER_MONTE_CARLO : PlayerType.COMPUTER_MAD;
-            int numPlayers = gameName.contains("2") || gameName.contains("Monte Carlo") ? 2 : 4;
             boolean multiPlayer = numPlayers > 2;
+            int aiPlayers = includeHuman ? numPlayers - 1 : numPlayers;
+            List<DeckCardLists> aiDecks = null;
+            if (!includeHuman && SessionHandler.isAiPuppeteerMode()) {
+                aiDecks = pickAiPuppeteerDecks(aiPlayers);
+            }
 
             MatchOptions options = new MatchOptions(gameName, gameType, multiPlayer);
-            options.getPlayerTypes().add(PlayerType.HUMAN);
-            options.getPlayerTypes().add(aiType);
-            for (int i = 2; i < numPlayers; i++) {
+            if (includeHuman) {
+                options.getPlayerTypes().add(PlayerType.HUMAN);
+            }
+            for (int i = 0; i < aiPlayers; i++) {
                 options.getPlayerTypes().add(aiType);
             }
             options.setDeckType("Variant Magic - Freeform Commander");
@@ -1717,20 +1941,91 @@ public class TablesPanel extends javax.swing.JPanel {
             options.setRollbackTurnsAllowed(true);
             options.setQuitRatio(100);
             options.setMinimumRating(0);
+            if (!includeHuman && SessionHandler.isAiPuppeteerMode()) {
+                options.setSpectatorsAllowed(true);
+            }
             String serverAddress = SessionHandler.getSession().getServerHost();
             options.setBannedUsers(IgnoreList.getIgnoredUsers(serverAddress));
             options.setSpectatorsAllowed(true);
             table = SessionHandler.createTable(roomId, options);
 
-            SessionHandler.joinTable(roomId, table.getTableId(), "Human", PlayerType.HUMAN, 1, testDeck, "");
-            SessionHandler.joinTable(roomId, table.getTableId(), "Computer" + (multiPlayer ? " 2" : ""), aiType, 1, testDeck, "");
-            for (int i = 2; i < numPlayers; i++) {
-                SessionHandler.joinTable(roomId, table.getTableId(), "Computer " + (i + 1), aiType, 1, testDeck, "");
+            if (includeHuman) {
+                SessionHandler.joinTable(roomId, table.getTableId(), "Human", PlayerType.HUMAN, 1, testDeck, "");
+            }
+            for (int i = 0; i < aiPlayers; i++) {
+                String aiName;
+                if (includeHuman && numPlayers == 2) {
+                    aiName = "Computer";
+                } else {
+                    int displayIndex = includeHuman ? i + 2 : i + 1;
+                    aiName = "Computer " + displayIndex;
+                }
+                DeckCardLists deckToUse = aiDecks != null ? aiDecks.get(i) : testDeck;
+                SessionHandler.joinTable(roomId, table.getTableId(), aiName, aiType, 1, deckToUse, "");
             }
             SessionHandler.startMatch(roomId, table.getTableId());
+            if (!includeHuman && SessionHandler.isAiPuppeteerMode()) {
+                maybeAutoWatchAiPuppeteerTable(table.getTableId());
+            }
         } catch (HeadlessException ex) {
             handleError(ex);
         }
+    }
+
+    private List<DeckCardLists> pickAiPuppeteerDecks(int count) {
+        if (count == 0) {
+            return Collections.emptyList();
+        }
+        List<File> deckFiles = findAiPuppeteerDeckFiles();
+        if (deckFiles.isEmpty()) {
+            LOGGER.error("AI puppeteer decks not found and " + count + " bot deck(s) needed. Exiting.");
+            System.exit(1);
+        }
+        Collections.shuffle(deckFiles, RandomUtil.getRandom());
+        List<DeckCardLists> decks = new ArrayList<>(count);
+        for (int i = 0; i < count; i++) {
+            File deckFile = deckFiles.get(i % deckFiles.size());
+            try {
+                DeckCardLists deck = DeckImporter.importDeckFromFile(deckFile.getPath(), false);
+                decks.add(deck);
+            } catch (Exception ex) {
+                LOGGER.error("AI puppeteer failed to load deck " + deckFile.getPath() + ". Exiting.", ex);
+                System.exit(1);
+            }
+        }
+        LOGGER.info("AI puppeteer using " + decks.size() + " commander decks from " + deckFiles.get(0).getParent());
+        return decks;
+    }
+
+    private List<File> findAiPuppeteerDeckFiles() {
+        File root = new File(AI_PUPPETEER_DECKS_DIR);
+        if (!root.exists()) {
+            root = new File("Mage.Client/" + AI_PUPPETEER_DECKS_DIR);
+        }
+        if (!root.exists()) {
+            return Collections.emptyList();
+        }
+        List<File> decks = new ArrayList<>();
+        ArrayDeque<File> pending = new ArrayDeque<>();
+        pending.add(root);
+        while (!pending.isEmpty()) {
+            File dir = pending.removeFirst();
+            File[] children = dir.listFiles();
+            if (children == null) {
+                continue;
+            }
+            for (File child : children) {
+                if (child.isDirectory()) {
+                    pending.add(child);
+                } else if (child.isFile()) {
+                    String name = child.getName().toLowerCase(Locale.ROOT);
+                    if (name.endsWith(".dck")) {
+                        decks.add(child);
+                    }
+                }
+            }
+        }
+        return decks;
     }
 
     private void btnNewTableActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_btnNewTableActionPerformed
@@ -1773,7 +2068,11 @@ public class TablesPanel extends javax.swing.JPanel {
     }//GEN-LAST:event_btnQuickStartDuelActionPerformed
 
     private void btnQuickStart4PlayerActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_btnQuickStartCommanderActionPerformed
-        createTestGame("Test 4 player", "Commander Free For All", false);
+        if (SessionHandler.isAiPuppeteerMode()) {
+            createAiPuppeteerGame();
+        } else {
+            createTestGame("Test 4 player", "Commander Free For All", false);
+        }
     }//GEN-LAST:event_btnQuickStartCommanderActionPerformed
 
     private void btnQuickStartMCTSActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_btnQuickStartMCTSActionPerformed

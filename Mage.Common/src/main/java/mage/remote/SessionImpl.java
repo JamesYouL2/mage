@@ -10,6 +10,7 @@ import mage.game.tournament.TournamentOptions;
 import mage.interfaces.MageClient;
 import mage.interfaces.MageServer;
 import mage.interfaces.ServerState;
+import mage.interfaces.WatchResult;
 import mage.interfaces.callback.ClientCallback;
 import mage.players.PlayerType;
 import mage.players.net.UserData;
@@ -408,7 +409,7 @@ public class SessionImpl implements Session {
                  with a default value of 3. Once the configured number of retries has been exhausted,
                  an org.jboss.remoting.InvocationFailureException will be thrown.
                  */
-                clientMetadata.put("numberOfCallRetries", "1");
+                clientMetadata.put("numberOfCallRetries", String.valueOf(connection.getNumberOfCallRetries()));
 
                 /**
                  * I'll explain the meaning of "secondaryBindPort" and
@@ -606,7 +607,14 @@ public class SessionImpl implements Session {
         public void handleCallback(Callback callback) {
             // keep callbacks
             ClientCallback clientCallback = (ClientCallback) callback.getCallbackObject();
-            waitingCallbacks.add(clientCallback);
+            // The add must hold the same lock as the copy-and-clear below: callbacks
+            // arrive concurrently on multiple remoting threads, and an add landing
+            // between another thread's copy and clear was silently discarded
+            // (observed as a lost GAME_INIT — the spectator attached server-side but
+            // never received the initial game view, so wait-for-watching timed out).
+            synchronized (waitingCallbacks) {
+                waitingCallbacks.add(clientCallback);
+            }
 
             // wait for client ready
             // on connection client will receive all waiting callbacks from a server, e.g. started table, draft pick, etc
@@ -770,18 +778,19 @@ public class SessionImpl implements Session {
     }
 
     @Override
-    public boolean watchTable(UUID roomId, UUID tableId) {
+    public WatchResult watchTable(UUID roomId, UUID tableId) {
         try {
             if (isConnected()) {
-                server.roomWatchTable(sessionId, roomId, tableId);
-                return true;
+                return server.roomWatchTable(sessionId, roomId, tableId);
             }
+            return WatchResult.fail("not connected to server");
         } catch (MageException ex) {
             handleMageException(ex);
+            return WatchResult.fail(ex.toString());
         } catch (Throwable t) {
             handleThrowable(t);
+            return WatchResult.fail(t.toString());
         }
-        return false;
     }
 
     @Override
@@ -1178,17 +1187,19 @@ public class SessionImpl implements Session {
     }
 
     @Override
-    public boolean watchGame(UUID gameId) {
+    public WatchResult watchGame(UUID gameId) {
         try {
             if (isConnected()) {
                 return server.gameWatchStart(gameId, sessionId);
             }
+            return WatchResult.fail("not connected to server");
         } catch (MageException ex) {
             handleMageException(ex);
+            return WatchResult.fail(ex.toString());
         } catch (Throwable t) {
             handleThrowable(t);
+            return WatchResult.fail(t.toString());
         }
-        return false;
     }
 
     @Override

@@ -17,8 +17,13 @@ syntax: glob
 # Mage.Client
 Mage.Client/plugins/images
 Mage.Client/plugins/plugin.data
+Mage.Client/plugins/*.jar
 # TODO: must save serverlist.txt to temporary files, not root folder
 Mage.Client/serverlist.txt
+
+# Mage.Client.Observer
+Mage.Client.Observer/plugins/images
+Mage.Client.Observer/plugins/plugin.data
 
 # Mage.Server
 Mage.Server/config/init.txt
@@ -30,8 +35,13 @@ Mage.Verify/*.zip
 Mage.Verify/*.json
 
 # Utils
-__pycache__
-Utils/data
+# TODO: remove outdated files and scripts
+releases
+Utils/author.txt
+
+# TODO: remove with outdated perl scripts
+Utils/*_tracker.txt
+Utils/*implemented.txt
 
 # dev environments, IDE and OS
 # IntelliJ IDEA
@@ -57,10 +67,30 @@ Utils/data
 # build tools
 mage-bundle.zip
 .env
+.mvn/maven.config
+.m2-repo/
 
 # build targets
 /deploy
 /temp
+/plugins
 
-# dev tools
-.devcontainer/**/*lock.json
+# scratch directory (avoid /tmp permission issues in Claude Code)
+/tmp
+
+# Maven build cache (per-worktree, symlinked from ~/.m2/build-cache)
+build-cache/
+
+# Python / uv
+__pycache__
+*.pyc
+.venv
+.mypy_cache/
+.ruff_cache/
+.pytest_cache/
+
+# website
+website/node_modules/
+website/dist/
+website/.astro/
+website/public/data/ratings.json

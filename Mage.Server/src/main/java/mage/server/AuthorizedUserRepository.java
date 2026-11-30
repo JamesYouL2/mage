@@ -45,7 +45,7 @@ public class AuthorizedUserRepository {
             file.mkdirs();
         }
         try {
-            ConnectionSource connectionSource = new JdbcConnectionSource(connectionString);
+            ConnectionSource connectionSource = DatabaseUtils.openH2ConnectionWithRetry(connectionString);
             TableUtils.createTableIfNotExists(connectionSource, AuthorizedUser.class);
             usersDao = DaoManager.createDao(connectionSource, AuthorizedUser.class);
         } catch (SQLException ex) {
@@ -129,7 +129,7 @@ public class AuthorizedUserRepository {
 
     public long getDBVersionFromDB() {
         try {
-            ConnectionSource connectionSource = new JdbcConnectionSource(DatabaseUtils.prepareH2Connection(DatabaseUtils.DB_NAME_USERS, false));
+            ConnectionSource connectionSource = DatabaseUtils.openH2ConnectionWithRetry(DatabaseUtils.prepareH2Connection(DatabaseUtils.DB_NAME_USERS, false));
             return RepositoryUtil.getDatabaseVersion(connectionSource, VERSION_ENTITY_NAME);
         } catch (SQLException ex) {
             LOGGER.error("Error getting DB version from DB - ", ex);
@@ -149,9 +149,9 @@ public class AuthorizedUserRepository {
         try {
             LOGGER.info("Starting " + VERSION_ENTITY_NAME + " DB migration from version 1 to version 2");
             usersDao.executeRaw("ALTER TABLE authorized_user ADD COLUMN active BOOLEAN DEFAULT true;");
-            usersDao.executeRaw("ALTER TABLE authorized_user ADD COLUMN lockedUntil DATETIME;");
-            usersDao.executeRaw("ALTER TABLE authorized_user ADD COLUMN chatLockedUntil DATETIME;");
-            usersDao.executeRaw("ALTER TABLE authorized_user ADD COLUMN lastConnection DATETIME;");
+            usersDao.executeRaw("ALTER TABLE authorized_user ADD COLUMN lockedUntil TIMESTAMP;");
+            usersDao.executeRaw("ALTER TABLE authorized_user ADD COLUMN chatLockedUntil TIMESTAMP;");
+            usersDao.executeRaw("ALTER TABLE authorized_user ADD COLUMN lastConnection TIMESTAMP;");
             RepositoryUtil.updateVersion(usersDao.getConnectionSource(), VERSION_ENTITY_NAME, DB_VERSION);
             LOGGER.info("Migration finished.");
             return true;

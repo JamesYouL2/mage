@@ -20,6 +20,7 @@ import mage.game.match.MatchPlayer;
 import mage.game.permanent.Permanent;
 import mage.game.turn.Phase;
 import mage.interfaces.Action;
+import mage.interfaces.WatchResult;
 import mage.players.Player;
 import mage.server.Main;
 import mage.server.User;
@@ -38,6 +39,7 @@ import java.io.*;
 import java.util.*;
 import java.util.Map.Entry;
 import java.util.concurrent.*;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.concurrent.locks.Lock;
 import java.util.concurrent.locks.ReadWriteLock;
 import java.util.concurrent.locks.ReentrantReadWriteLock;
@@ -73,6 +75,9 @@ public class GameController implements GameCallback {
     private final ConcurrentMap<UUID, UUID> userPlayerMap;
     private final UUID gameSessionId;
     private final Game game;
+    // Seeded in the constructor, before the game thread exists, so it is never null;
+    // see GameSessionWatcher.buildGameView for the read/publish protocol.
+    private final AtomicReference<GameSessionWatcher.GameSnapshot> lastStableGame;
     private final UUID chatId;
     private final UUID tableId;
     private final UUID choosingPlayerId;
@@ -93,6 +98,7 @@ public class GameController implements GameCallback {
         this.chatId = managerFactory.chatManager().createGameChatSession(game);
         this.userRequestingRollback = null;
         this.game = game;
+        this.lastStableGame = new AtomicReference<>(GameSessionWatcher.GameSnapshot.of(game.copy()));
         this.game.setSaveGame(managerFactory.configSettings().isSaveGameActivated());
         this.tableId = tableId;
         this.choosingPlayerId = choosingPlayerId;
@@ -184,6 +190,10 @@ public class GameController implements GameCallback {
                 (Listener<PlayerQueryEvent>) event -> {
                     logger.trace(new StringBuilder(event.getPlayerId().toString()).append("--").append(event.getQueryType()).append("--").append(event.getMessage()).toString());
                     try {
+                        // Server-side game event log: record decision point
+                        int seq = game.nextGameSeq();
+                        DataCollectorServices.getInstance().onPlayerQuery(game, event, seq);
+
                         switch (event.getQueryType()) {
                             case ASK:
                                 ask(event.getPlayerId(), event.getMessage(), event.getOptions());
@@ -311,7 +321,7 @@ public class GameController implements GameCallback {
         GameSessionPlayer gameSession = gameSessions.get(playerId);
         String joinType;
         if (gameSession == null) {
-            gameSession = new GameSessionPlayer(managerFactory, game, userId, playerId);
+            gameSession = new GameSessionPlayer(managerFactory, game, userId, playerId, lastStableGame);
             final Lock w = gameSessionsLock.writeLock();
             w.lock();
             try {
@@ -335,6 +345,11 @@ public class GameController implements GameCallback {
             for (Player player : game.getPlayers().values()) {
                 player.updateRange(game);
             }
+
+            // republish the snapshot so the init views below (built off the game thread)
+            // include the range workaround; safe here because the game thread that will
+            // mutate the game is only submitted further down
+            lastStableGame.set(GameSessionWatcher.GameSnapshot.of(game.copy()));
 
             // send first info to users
             for (GameSessionPlayer gameSessionPlayer : getGameSessions()) {
@@ -451,14 +466,14 @@ public class GameController implements GameCallback {
         return true;
     }
 
-    public boolean watch(UUID userId) {
+    public WatchResult watch(UUID userId) {
         if (userPlayerMap.containsKey(userId)) {
             // You can't watch a game if you already a player in it
-            return false;
+            return WatchResult.fail("user " + userId + " is already a player in game " + game.getId());
         }
         if (watchers.containsKey(userId)) {
             // You can't watch a game if you already watch it
-            return false;
+            return WatchResult.fail("user " + userId + " is already watching game " + game.getId());
         }
         if (!isAllowedToWatch(userId)) {
             // Dont want people on our ignore list to stalk us
@@ -466,22 +481,48 @@ public class GameController implements GameCallback {
                 user.showUserMessage("Not allowed", "You are banned from watching this game");
                 managerFactory.chatManager().broadcast(chatId, user.getName(), " tried to join, but is banned", MessageColor.BLUE, true, game, ChatMessage.MessageType.STATUS, null);
             });
-            return false;
+            return WatchResult.fail("user " + userId + " is banned from watching game " + game.getId());
         }
-        managerFactory.userManager().getUser(userId).ifPresent(user -> {
-            GameSessionWatcher gameWatcher = new GameSessionWatcher(managerFactory.userManager(), userId, game, false);
-            final Lock w = gameWatchersLock.writeLock();
-            w.lock();
-            try {
-                watchers.put(userId, gameWatcher);
-            } finally {
-                w.unlock();
-            }
-            gameWatcher.init();
-            user.addGameWatchInfo(game.getId());
-            managerFactory.chatManager().broadcast(chatId, user.getName(), " has started watching", MessageColor.BLUE, true, game, ChatMessage.MessageType.STATUS, null);
-        });
-        return true;
+        Optional<User> watchingUser = managerFactory.userManager().getUser(userId);
+        if (!watchingUser.isPresent()) {
+            return WatchResult.fail("user " + userId + " not found for game " + game.getId());
+        }
+        User user = watchingUser.get();
+        GameSessionWatcher gameWatcher = new GameSessionWatcher(managerFactory.userManager(), userId, game, lastStableGame, false);
+        logger.info(String.format(
+                "Watcher attach start: game=%s, watcherUserId=%s, watcherName=%s, watchersBefore=%d, turn=%s, step=%s, thread=%s",
+                game.getId(),
+                userId,
+                user.getName(),
+                watchers.size(),
+                game.getTurnNum(),
+                game.getTurnStepType(),
+                Thread.currentThread().getName()
+        ));
+        final Lock w = gameWatchersLock.writeLock();
+        w.lock();
+        try {
+            watchers.put(userId, gameWatcher);
+        } finally {
+            w.unlock();
+        }
+        long initStartNanos = System.nanoTime();
+        gameWatcher.init();
+        long initMs = (System.nanoTime() - initStartNanos) / 1_000_000;
+        logger.info(String.format(
+                "Watcher attach complete: game=%s, watcherUserId=%s, watcherName=%s, watchersAfter=%d, initMs=%d, turn=%s, step=%s, thread=%s",
+                game.getId(),
+                userId,
+                user.getName(),
+                watchers.size(),
+                initMs,
+                game.getTurnNum(),
+                game.getTurnStepType(),
+                Thread.currentThread().getName()
+        ));
+        user.addGameWatchInfo(game.getId());
+        managerFactory.chatManager().broadcast(chatId, user.getName(), " has started watching", MessageColor.BLUE, true, game, ChatMessage.MessageType.STATUS, null);
+        return WatchResult.ok();
     }
 
     public void stopWatching(UUID userId) {
@@ -766,6 +807,7 @@ public class GameController implements GameCallback {
 
     public void endGame(final String message) throws MageException {
         // send end game message/dialog
+        logger.info("endGame called for game " + game.getId() + " with " + getGameSessions().size() + " players and " + getGameSessionWatchers().size() + " watchers");
         for (final GameSessionPlayer gameSession : getGameSessions()) {
             gameSession.gameOver(message);
             gameSession.removeGame();
@@ -773,6 +815,7 @@ public class GameController implements GameCallback {
         for (final GameSessionWatcher gameWatcher : getGameSessionWatchers()) {
             gameWatcher.gameOver(message);
         }
+        logger.info("endGame completed for game " + game.getId());
 
         // start next game or close finished table
         managerFactory.tableManager().endGame(tableId);
@@ -820,6 +863,12 @@ public class GameController implements GameCallback {
 
     private synchronized void updateGame() {
         updatePriorityTimers();
+        // publish a pristine copy for off-thread view builds (see GameSessionWatcher
+        // .buildGameView). It must not be a copy a view was rendered from — GameView
+        // construction mutates its source. This runs before lookedAt/revealed are
+        // cleared (GameImpl.fireUpdatePlayersEvent clears them after this callback),
+        // so the snapshot matches the state the update below broadcasts to clients.
+        lastStableGame.set(GameSessionWatcher.GameSnapshot.of(game.copy()));
         for (final GameSessionPlayer gameSession : getGameSessions()) {
             gameSession.update();
         }
@@ -850,7 +899,13 @@ public class GameController implements GameCallback {
     }
 
     private synchronized void choosePile(UUID playerId, final String message, final List<? extends Card> pile1, final List<? extends Card> pile2) throws MageException {
-        perform(playerId, playerId1 -> getGameSession(playerId1).choosePile(message, new CardsView(game, pile1, playerId), new CardsView(game, pile2, playerId)));
+        perform(playerId, playerId1 -> {
+            CardsView pile1View = new CardsView(game, pile1, playerId);
+            CardsView pile2View = new CardsView(game, pile2, playerId);
+            assignShortIds(pile1View);
+            assignShortIds(pile2View);
+            getGameSession(playerId1).choosePile(message, pile1View, pile2View);
+        });
     }
 
     private synchronized void chooseMode(UUID playerId, final Map<UUID, String> modes, final String message) throws MageException {
@@ -864,12 +919,15 @@ public class GameController implements GameCallback {
     private synchronized void target(UUID playerId, final String question, final Cards cards, final List<Permanent> perms, final Set<UUID> targets, final boolean required, final Map<String, Serializable> options) throws MageException {
         perform(playerId, playerId1 -> {
             if (cards != null) {
-                getGameSession(playerId1).target(question, new CardsView(game, cards.getCards(game), playerId, true), targets, required, options);
+                CardsView cardsView = new CardsView(game, cards.getCards(game), playerId, true);
+                assignShortIds(cardsView);
+                getGameSession(playerId1).target(question, cardsView, targets, required, options);
             } else if (perms != null) {
                 CardsView permsView = new CardsView();
                 for (Permanent perm : perms) {
                     permsView.put(perm.getId(), new PermanentView(perm, game.getCard(perm.getId()), playerId1, game));
                 }
+                assignShortIds(permsView);
                 getGameSession(playerId1).target(question, permsView, targets, required, options);
             } else {
                 getGameSession(playerId1).target(question, new CardsView(), targets, required, options);
@@ -881,8 +939,28 @@ public class GameController implements GameCallback {
     private synchronized void target(UUID playerId, final String question, final Collection<? extends Ability> abilities, final boolean required, final Map<String, Serializable> options) throws MageException {
         perform(playerId, playerId1 -> {
             CardsView cardsView = new CardsView(abilities, game);
+            assignShortIds(cardsView);
             getGameSession(playerId1).target(question, cardsView, null, required, options);
         });
+    }
+
+    /**
+     * Assign server short IDs to CardViews in a CardsView that don't already have one.
+     * Callback-created CardsViews (target, choosePile) bypass GameView.assignShortIds(),
+     * so library cards from scry/tutor effects would otherwise get local l-prefix IDs.
+     */
+    private void assignShortIds(CardsView cardsView) {
+        mage.util.ShortIdRegistry registry = game.getShortIdRegistry();
+        List<CardView> sorted = new ArrayList<>(cardsView.values());
+        sorted.sort(Comparator.comparing(
+            (CardView cv) -> cv.getDisplayName() != null ? cv.getDisplayName() : "",
+            String::compareTo
+        ).thenComparingInt(cv -> registry.getSequence(cv.getId())));
+        for (CardView cv : sorted) {
+            if (cv.getShortId() == null || cv.getShortId().isBlank()) {
+                cv.setShortId(registry.getOrAssign(cv.getId()));
+            }
+        }
     }
 
     private synchronized void select(final UUID playerId, final String message, final Map<String, Serializable> options) throws MageException {
@@ -1039,14 +1117,22 @@ public class GameController implements GameCallback {
             throw new IllegalArgumentException("Can't find real turn controller for player id: " + playerId);
         }
 
-        if (gameSessions.containsKey(realPlayerController.getId())) {
-            startResponseIdleTimeout(realPlayerController.getId());
-            command.execute(realPlayerController.getId());
-        }
+        // informOthers MUST run before command.execute(). command.execute() fires
+        // the actionable callback to the active player, who may respond
+        // immediately. The response goes through waitResponseOpen(), which
+        // spins until waitForResponse() opens the response window after
+        // perform() returns. If informOthers() runs after command.execute()
+        // and blocks on slow callback delivery to the spectator or opponent,
+        // the response can time out and be dropped, freezing the game thread
+        // in waitForResponse().
         // TODO: if watcher disconnects then game freezes with active timer, must be fix for such use case
         //  same for another player (can be fixed by super-duper connection)
         if (informOthers) {
             informOthers(realPlayerController.getId());
+        }
+        if (gameSessions.containsKey(realPlayerController.getId())) {
+            startResponseIdleTimeout(realPlayerController.getId());
+            command.execute(realPlayerController.getId());
         }
     }
 
@@ -1067,15 +1153,41 @@ public class GameController implements GameCallback {
                 if (gameSessions.containsKey(playerId)) {
                     stopResponseIdleTimeout();
                     command.execute(playerId);
+                } else {
+                    logger.warn(String.format(
+                            "Ignoring player command with no game session: game=%s, userId=%s, playerId=%s, priorityPlayer=%s, turn=%s, step=%s, thread=%s",
+                            game.getId(),
+                            userId,
+                            playerId,
+                            game.getPriorityPlayerId(),
+                            game.getTurnNum(),
+                            game.getTurnStepType(),
+                            Thread.currentThread().getName()
+                    ));
                 }
             } else {
                 // otherwise execute the action under other player's control
+                boolean executed = false;
                 for (UUID controlled : player.getPlayersUnderYourControl()) {
                     Player controlledPlayer = game.getPlayer(controlled);
                     if ((gameSessions.containsKey(controlled) || controlledPlayer.isComputer()) && game.getPriorityPlayerId().equals(controlled)) {
                         stopResponseIdleTimeout();
                         command.execute(controlled);
+                        executed = true;
                     }
+                }
+                if (!executed) {
+                    logger.warn(String.format(
+                            "Ignoring player command due to priority mismatch: game=%s, userId=%s, playerId=%s, priorityPlayer=%s, controlledPlayers=%s, turn=%s, step=%s, thread=%s",
+                            game.getId(),
+                            userId,
+                            playerId,
+                            game.getPriorityPlayerId(),
+                            player.getPlayersUnderYourControl(),
+                            game.getTurnNum(),
+                            game.getTurnStepType(),
+                            Thread.currentThread().getName()
+                    ));
                 }
                 // else player has no priority to do something, so ignore the command
                 // e.g. you click at one of your cards, but you can't play something at that moment
@@ -1083,6 +1195,16 @@ public class GameController implements GameCallback {
 
         } else {
             // ignore - no control over the turn
+            logger.warn(String.format(
+                    "Ignoring player command without game control: game=%s, userId=%s, playerId=%s, priorityPlayer=%s, turn=%s, step=%s, thread=%s",
+                    game.getId(),
+                    userId,
+                    playerId,
+                    game.getPriorityPlayerId(),
+                    game.getTurnNum(),
+                    game.getTurnStepType(),
+                    Thread.currentThread().getName()
+            ));
         }
     }
 
@@ -1155,6 +1277,7 @@ public class GameController implements GameCallback {
     }
 
     private void sendDirectPlayerUUID(UUID playerId, UUID data) {
+        DataCollectorServices.getInstance().onPlayerResponse(game, playerId, "uuid", data);
         // real player
         GameSessionPlayer session = getGameSession(playerId);
         if (session != null) {
@@ -1170,6 +1293,7 @@ public class GameController implements GameCallback {
     }
 
     private void sendDirectPlayerString(UUID playerId, String data) {
+        DataCollectorServices.getInstance().onPlayerResponse(game, playerId, "string", data);
         // real player
         GameSessionPlayer session = getGameSession(playerId);
         if (session != null) {
@@ -1185,6 +1309,7 @@ public class GameController implements GameCallback {
     }
 
     private void sendDirectPlayerManaType(UUID playerId, UUID manaTypePlayerId, ManaType manaType) {
+        DataCollectorServices.getInstance().onPlayerResponse(game, playerId, "manaType", manaType);
         // real player
         GameSessionPlayer session = getGameSession(playerId);
         if (session != null) {
@@ -1200,6 +1325,7 @@ public class GameController implements GameCallback {
     }
 
     private void sendDirectPlayerBoolean(UUID playerId, Boolean data) {
+        DataCollectorServices.getInstance().onPlayerResponse(game, playerId, "boolean", data);
         // real player
         GameSessionPlayer session = getGameSession(playerId);
         if (session != null) {
@@ -1215,6 +1341,7 @@ public class GameController implements GameCallback {
     }
 
     private void sendDirectPlayerInteger(UUID playerId, Integer data) {
+        DataCollectorServices.getInstance().onPlayerResponse(game, playerId, "integer", data);
         // real player
         GameSessionPlayer session = getGameSession(playerId);
         if (session != null) {

@@ -18,6 +18,7 @@ import mage.game.match.MatchPlayer;
 import mage.game.tournament.Tournament;
 import mage.game.tournament.TournamentOptions;
 import mage.game.tournament.TournamentPlayer;
+import mage.interfaces.WatchResult;
 import mage.players.Player;
 import mage.players.PlayerType;
 import mage.server.game.GameFactory;
@@ -522,27 +523,31 @@ public class TableController {
         }
     }
 
-    public boolean watchTable(UUID userId) {
+    public WatchResult watchTable(UUID userId) {
         if (table.isTournament()) {
             managerFactory.userManager().getUser(userId).ifPresent(user -> user.ccShowTournament(table.getId(), table.getTournament().getId()));
-            return true;
-        } else {
-            if (table.isTournamentSubTable() && !table.getTournament().getOptions().isWatchingAllowed()) {
-                return false;
-            }
-            if (table.getState() != TableState.DUELING) {
-                return false;
-            }
-            // you can't watch your own game
-            if (userPlayerMap.get(userId) != null) {
-                return false;
-            }
-            Optional<User> _user = managerFactory.userManager().getUser(userId);
-            if (!_user.isPresent()) {
-                return false;
-            }
-            return _user.get().ccWatchGame(table.getId(), table.getParentTableId(), match.getGame().getId());
+            return WatchResult.ok();
         }
+        if (table.isTournamentSubTable() && !table.getTournament().getOptions().isWatchingAllowed()) {
+            return WatchResult.fail("watching not allowed for tournament sub-table " + table.getId());
+        }
+        if (table.getState() != TableState.DUELING) {
+            return WatchResult.fail("table " + table.getId() + " is in state " + table.getState()
+                    + ", not DUELING (userId=" + userId + ")");
+        }
+        // you can't watch your own game
+        if (userPlayerMap.get(userId) != null) {
+            return WatchResult.fail("user " + userId + " is a player at table " + table.getId());
+        }
+        Optional<User> _user = managerFactory.userManager().getUser(userId);
+        if (!_user.isPresent()) {
+            return WatchResult.fail("user " + userId + " not found for table " + table.getId());
+        }
+        if (!_user.get().ccWatchGame(table.getId(), table.getParentTableId(), match.getGame().getId())) {
+            return WatchResult.fail("could not send watchGame callback to user " + userId
+                    + " for table " + table.getId());
+        }
+        return WatchResult.ok();
     }
 
     private Optional<Player> createPlayer(String name, PlayerType playerType, int skill) {
@@ -669,15 +674,31 @@ public class TableController {
     private void startGame(UUID choosingPlayerId) throws GameException {
         try {
             match.startGame();
-            table.initGame();
             GameOptions gameOptions = new GameOptions();
             gameOptions.rollbackTurnsAllowed = match.getOptions().isRollbackTurnsAllowed();
             gameOptions.bannedUsers = match.getOptions().getBannedUsers();
             gameOptions.planeChase = match.getOptions().isPlaneChase();
             gameOptions.perPlayerEmblemCards = match.getOptions().getPerPlayerEmblemCards();
             gameOptions.globalEmblemCards = match.getOptions().getGlobalEmblemCards();
+            gameOptions.skipInitShuffling = match.getOptions().isSkipInitShuffling();
+            gameOptions.gameLogDir = match.getOptions().getGameLogDir();
+            // Resolve fixed choosing player if configured (for deterministic tests)
+            if (choosingPlayerId == null && match.getOptions().getChoosingPlayerName() != null) {
+                String targetName = match.getOptions().getChoosingPlayerName();
+                for (mage.players.Player p : match.getGame().getPlayers().values()) {
+                    if (targetName.equals(p.getName())) {
+                        choosingPlayerId = p.getId();
+                        break;
+                    }
+                }
+            }
             match.getGame().setGameOptions(gameOptions);
             managerFactory.gameManager().createGameSession(match.getGame(), userPlayerMap, table.getId(), choosingPlayerId, gameOptions);
+            // Only flip the table to DUELING after the GameController is registered in
+            // GameManager. Watchers key off the DUELING state (TableController.watchTable),
+            // and their follow-up gameWatchStart RPC resolves the controller by gameId —
+            // advertising DUELING first opens a window where the watch silently fails.
+            table.initGame();
             String creator = null;
             StringBuilder opponent = new StringBuilder();
             for (Entry<UUID, UUID> entry : userPlayerMap.entrySet()) { // do only for no AI players

@@ -1,0 +1,638 @@
+[
+  {
+    "decision_index": 10
+  },
+  {
+    "decision_index": 12
+  },
+  {
+    "decision_index": 13
+  },
+  {
+    "decision_index": 14
+  },
+  {
+    "decision_index": 16
+  },
+  {
+    "decision_index": 17
+  },
+  {
+    "decision_index": 24
+  },
+  {
+    "decision_index": 32
+  },
+  {
+    "decision_index": 33
+  },
+  {
+    "decision_index": 37
+  },
+  {
+    "decision_index": 40
+  },
+  {
+    "decision_index": 41
+  },
+  {
+    "decision_index": 42
+  },
+  {
+    "decision_index": 44
+  },
+  {
+    "decision_index": 46
+  },
+  {
+    "decision_index": 51
+  },
+  {
+    "decision_index": 54
+  },
+  {
+    "decision_index": 56
+  },
+  {
+    "decision_index": 57
+  },
+  {
+    "decision_index": 58
+  },
+  {
+    "decision_index": 59
+  },
+  {
+    "decision_index": 60
+  },
+  {
+    "decision_index": 62
+  },
+  {
+    "decision_index": 63
+  },
+  {
+    "decision_index": 65
+  },
+  {
+    "decision_index": 67
+  },
+  {
+    "decision_index": 68
+  },
+  {
+    "decision_index": 70
+  },
+  {
+    "decision_index": 74
+  },
+  {
+    "decision_index": 77
+  },
+  {
+    "decision_index": 85
+  },
+  {
+    "decision_index": 90
+  },
+  {
+    "decision_index": 91
+  },
+  {
+    "decision_index": 92
+  },
+  {
+    "decision_index": 97
+  },
+  {
+    "decision_index": 100
+  },
+  {
+    "decision_index": 109
+  },
+  {
+    "decision_index": 110
+  },
+  {
+    "decision_index": 115
+  },
+  {
+    "decision_index": 119
+  },
+  {
+    "decision_index": 128
+  },
+  {
+    "decision_index": 132
+  },
+  {
+    "decision_index": 135
+  },
+  {
+    "decision_index": 137
+  },
+  {
+    "decision_index": 144
+  },
+  {
+    "decision_index": 155
+  },
+  {
+    "decision_index": 162
+  },
+  {
+    "decision_index": 163
+  },
+  {
+    "decision_index": 164
+  },
+  {
+    "decision_index": 167
+  },
+  {
+    "decision_index": 174
+  },
+  {
+    "decision_index": 185
+  },
+  {
+    "decision_index": 188
+  },
+  {
+    "decision_index": 199
+  },
+  {
+    "decision_index": 201
+  },
+  {
+    "decision_index": 221
+  },
+  {
+    "decision_index": 223
+  },
+  {
+    "decision_index": 225
+  },
+  {
+    "decision_index": 232
+  },
+  {
+    "decision_index": 254
+  },
+  {
+    "decision_index": 255
+  },
+  {
+    "decision_index": 256
+  },
+  {
+    "decision_index": 259
+  },
+  {
+    "decision_index": 274
+  },
+  {
+    "decision_index": 279
+  },
+  {
+    "decision_index": 280
+  },
+  {
+    "decision_index": 283
+  },
+  {
+    "decision_index": 286
+  },
+  {
+    "decision_index": 287
+  },
+  {
+    "decision_index": 290
+  },
+  {
+    "decision_index": 291
+  },
+  {
+    "decision_index": 296
+  },
+  {
+    "decision_index": 297
+  },
+  {
+    "decision_index": 298
+  },
+  {
+    "decision_index": 301
+  },
+  {
+    "decision_index": 307
+  },
+  {
+    "decision_index": 310
+  },
+  {
+    "decision_index": 314
+  },
+  {
+    "decision_index": 321
+  },
+  {
+    "decision_index": 324
+  },
+  {
+    "decision_index": 325
+  },
+  {
+    "decision_index": 330
+  },
+  {
+    "decision_index": 333
+  },
+  {
+    "decision_index": 334
+  },
+  {
+    "decision_index": 338
+  },
+  {
+    "decision_index": 340
+  },
+  {
+    "decision_index": 341
+  },
+  {
+    "decision_index": 344
+  },
+  {
+    "decision_index": 347
+  },
+  {
+    "decision_index": 349
+  },
+  {
+    "decision_index": 353
+  },
+  {
+    "decision_index": 356
+  },
+  {
+    "decision_index": 358
+  },
+  {
+    "decision_index": 364
+  },
+  {
+    "decision_index": 368
+  },
+  {
+    "decision_index": 370
+  },
+  {
+    "decision_index": 371
+  },
+  {
+    "decision_index": 373
+  },
+  {
+    "decision_index": 376
+  },
+  {
+    "decision_index": 377
+  },
+  {
+    "decision_index": 382
+  },
+  {
+    "decision_index": 385
+  },
+  {
+    "decision_index": 390
+  },
+  {
+    "decision_index": 397
+  },
+  {
+    "decision_index": 400
+  },
+  {
+    "decision_index": 401
+  },
+  {
+    "decision_index": 405
+  },
+  {
+    "decision_index": 409
+  },
+  {
+    "decision_index": 413
+  },
+  {
+    "decision_index": 415
+  },
+  {
+    "decision_index": 416
+  },
+  {
+    "decision_index": 419
+  },
+  {
+    "decision_index": 422
+  },
+  {
+    "decision_index": 425
+  },
+  {
+    "decision_index": 427
+  },
+  {
+    "decision_index": 430
+  },
+  {
+    "decision_index": 436
+  },
+  {
+    "decision_index": 437
+  },
+  {
+    "decision_index": 441
+  },
+  {
+    "decision_index": 451
+  },
+  {
+    "decision_index": 452
+  },
+  {
+    "decision_index": 456
+  },
+  {
+    "decision_index": 458
+  },
+  {
+    "decision_index": 460
+  },
+  {
+    "decision_index": 462
+  },
+  {
+    "decision_index": 465
+  },
+  {
+    "decision_index": 466
+  },
+  {
+    "decision_index": 467
+  },
+  {
+    "decision_index": 469
+  },
+  {
+    "decision_index": 472
+  },
+  {
+    "decision_index": 475
+  },
+  {
+    "decision_index": 478
+  },
+  {
+    "decision_index": 479
+  },
+  {
+    "decision_index": 482
+  },
+  {
+    "decision_index": 483
+  },
+  {
+    "decision_index": 485
+  },
+  {
+    "decision_index": 486
+  },
+  {
+    "decision_index": 487
+  },
+  {
+    "decision_index": 488
+  },
+  {
+    "decision_index": 490
+  },
+  {
+    "decision_index": 491
+  },
+  {
+    "decision_index": 492
+  },
+  {
+    "decision_index": 494
+  },
+  {
+    "decision_index": 496
+  },
+  {
+    "decision_index": 497
+  },
+  {
+    "decision_index": 499
+  },
+  {
+    "decision_index": 501
+  },
+  {
+    "decision_index": 503
+  },
+  {
+    "decision_index": 504
+  },
+  {
+    "decision_index": 505
+  },
+  {
+    "decision_index": 506
+  },
+  {
+    "decision_index": 509
+  },
+  {
+    "decision_index": 510
+  },
+  {
+    "decision_index": 514
+  },
+  {
+    "decision_index": 521
+  },
+  {
+    "decision_index": 522
+  },
+  {
+    "decision_index": 525
+  },
+  {
+    "decision_index": 526
+  },
+  {
+    "decision_index": 528
+  },
+  {
+    "decision_index": 529
+  },
+  {
+    "decision_index": 535
+  },
+  {
+    "decision_index": 537
+  },
+  {
+    "decision_index": 538
+  },
+  {
+    "decision_index": 541
+  },
+  {
+    "decision_index": 543
+  },
+  {
+    "decision_index": 544
+  },
+  {
+    "decision_index": 546
+  },
+  {
+    "decision_index": 547
+  },
+  {
+    "decision_index": 551
+  },
+  {
+    "decision_index": 555
+  },
+  {
+    "decision_index": 556
+  },
+  {
+    "decision_index": 558
+  },
+  {
+    "decision_index": 560
+  },
+  {
+    "decision_index": 561
+  },
+  {
+    "decision_index": 564
+  },
+  {
+    "decision_index": 566
+  },
+  {
+    "decision_index": 569
+  },
+  {
+    "decision_index": 572
+  },
+  {
+    "decision_index": 581
+  },
+  {
+    "decision_index": 587
+  },
+  {
+    "decision_index": 589
+  },
+  {
+    "decision_index": 593
+  },
+  {
+    "decision_index": 598
+  },
+  {
+    "decision_index": 599
+  },
+  {
+    "decision_index": 601
+  },
+  {
+    "decision_index": 607
+  },
+  {
+    "decision_index": 609
+  },
+  {
+    "decision_index": 613
+  },
+  {
+    "decision_index": 615
+  },
+  {
+    "decision_index": 618
+  },
+  {
+    "decision_index": 619
+  },
+  {
+    "decision_index": 620
+  },
+  {
+    "decision_index": 621
+  },
+  {
+    "decision_index": 622
+  },
+  {
+    "decision_index": 623
+  },
+  {
+    "decision_index": 626
+  },
+  {
+    "decision_index": 627
+  },
+  {
+    "decision_index": 630
+  },
+  {
+    "decision_index": 632
+  },
+  {
+    "decision_index": 636
+  },
+  {
+    "decision_index": 638
+  },
+  {
+    "decision_index": 639
+  },
+  {
+    "decision_index": 642
+  },
+  {
+    "decision_index": 647
+  },
+  {
+    "decision_index": 649
+  },
+  {
+    "decision_index": 651
+  },
+  {
+    "decision_index": 653
+  },
+  {
+    "decision_index": 654
+  },
+  {
+    "decision_index": 657
+  },
+  {
+    "decision_index": 658
+  },
+  {
+    "decision_index": 665
+  },
+  {
+    "decision_index": 673
+  }
+]

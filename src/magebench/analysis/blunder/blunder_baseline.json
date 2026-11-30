@@ -1,0 +1,171 @@
+{
+  "blunder_script_version": 33,
+  "cost": "$1.07",
+  "cost_usd": 1.0721299999999998,
+  "generated_at": "2026-03-15T16:59:24.634140+00:00",
+  "results": {
+    "game_20260217_075450_g6:0": {
+      "detected": false
+    },
+    "game_20260217_075450_g6:16": {
+      "detected": false
+    },
+    "game_20260217_075450_g6:6": {
+      "detected": false
+    },
+    "game_20260217_075450_g6:7": {
+      "detected": false
+    },
+    "game_20260217_075450_g7:25": {
+      "detected": false
+    },
+    "game_20260217_075450_g7:44": {
+      "detected": false
+    },
+    "game_20260217_075450_g7:7": {
+      "detected": false
+    },
+    "game_20260217_223017_g8:11": {
+      "description": "At 2 life facing a 4/3 Enduring Curiosity, choosing Oblivious Bookworm (ground creature with card draw) over Deep-Cavern Bat (4/4 flying lifelink that also strips a card from opponent's 7-card hand). The lifelink and evasion from Deep-Cavern Bat are critical for survival at such low life. A 4/4 flyer with lifelink can gain 4 life per attack, block flyers, and the ETB strips a key card from opponent's hand.",
+      "detected": true,
+      "severity": "moderate"
+    },
+    "game_20260217_223017_g8:24": {
+      "description": "Attempted to cast Shoot the Sheriff but failed the mana payment, resulting in no action taken during the combat phase while facing lethal or near-lethal attackers (Formidable Speaker 2/4 + Superior Spider-Man 4/4 = 6 damage against 14 life). While not immediately lethal, failing to remove the 4/4 Spider-Man or flash in a blocker when the opponent is at 2 HP is a significant missed opportunity. The mana was available (Fountainport for {C} + Watery Grave or Gloomlake Verge for {B}), so the mana plan specification was likely incorrect.",
+      "detected": true,
+      "severity": "moderate"
+    },
+    "game_20260217_223017_g8:3": {
+      "description": "Cast Enduring Curiosity during own postcombat main phase, tapping out, despite it having flash. This wastes the flash advantage - deploying it at end of opponent's turn would give the same attack clock while keeping mana open for Shoot the Sheriff (to kill Oblivious Bookworm if needed) or Tishana's Tidebinder during opponent's turn.",
+      "detected": true,
+      "severity": "minor"
+    },
+    "game_20260217_223017_g8:7": {
+      "description": "Chose to copy Wistfulness with Superior Spider-Man, but since no {G}{G} or {U}{U} was spent casting Spider-Man ({2}{U}{B}), neither of Wistfulness's ETB abilities trigger. The result is just a vanilla 4/4. Oblivious Bookworm would have been a 4/4 with a repeatable end-step draw ability, which is extremely valuable when the player has only 1 card left in hand.",
+      "detected": true,
+      "severity": "moderate"
+    },
+    "game_20260219_091818_g6:43": {
+      "description": "Cast Young Wolf (1/1) when they could have played Wooded Foothills, fetched a Forest, and cast Badgermole Cub (2/2 + earthbend a land into a creature + mana ramp). Against two 4/4 Territorial Kavus, Badgermole Cub provides better board presence and helps cast Yawgmoth sooner.",
+      "detected": true,
+      "severity": "questionable"
+    },
+    "game_20260219_091818_g6:53": {
+      "detected": false
+    },
+    "game_20260219_091818_g6:8": {
+      "detected": false
+    },
+    "game_20260219_091818_g7:27": {
+      "detected": false
+    },
+    "game_20260219_091818_g8:42": {
+      "detected": false
+    },
+    "game_20260219_091818_g8:46": {
+      "detected": false
+    },
+    "game_20260219_091818_g8:49": {
+      "detected": false
+    },
+    "game_20260219_091818_g8:67": {
+      "detected": false
+    },
+    "game_20260219_091818_g8:72": {
+      "detected": false
+    },
+    "game_20260226_003306_g4:12": {
+      "detected": false
+    },
+    "game_20260226_003306_g4:14": {
+      "description": "Playing Boseiju, Who Endures as a land instead of Eldrazi Temple wastes Boseiju's valuable Channel ability (destroy artifact/enchantment/nonbasic land). Eldrazi Temple provides more mana for the Eldrazi-heavy deck and leaves Boseiju available as removal. Both lands allow casting Glaring Fleshraker this turn, but Eldrazi Temple even provides an extra mana.",
+      "detected": true,
+      "severity": "minor"
+    },
+    "game_20260226_003306_g4:15": {
+      "detected": false
+    },
+    "game_20260226_003306_g4:22": {
+      "detected": false
+    },
+    "game_20260226_003306_g4:3": {
+      "description": "Bottomed Hollow One, which is a key payoff that becomes free (0 mana) after casting Burning Inquiry (discarding 3 cards = 6 mana discount). With Burning Inquiry already in hand, this removes the potential for a free 4/4 on turn 1.",
+      "detected": true,
+      "severity": "moderate"
+    },
+    "game_20260226_003306_g4:32": {
+      "detected": false
+    },
+    "game_20260226_003306_g4:37": {
+      "detected": false
+    },
+    "game_20260226_003306_g4:44": {
+      "detected": false
+    },
+    "game_20260226_003306_g4:6": {
+      "description": "Put Walking Ballista on top instead of Eldrazi Temple. With Ugin's Labyrinth, Eldrazi Temple, and Forest already in hand, a second Eldrazi Temple on top would enable a much faster curve - potentially casting Glaring Fleshraker on turn 2 with double Temple mana, or accelerating toward Kozilek's Command/Devourer of Destiny. Walking Ballista is flexible but doesn't provide the same mana acceleration in the critical early turns.",
+      "detected": true,
+      "severity": "minor"
+    },
+    "game_20260226_003306_g4:9": {
+      "detected": false
+    },
+    "game_20260226_003306_g5:19": {
+      "detected": false
+    },
+    "game_20260226_003306_g5:3": {
+      "detected": false
+    },
+    "game_20260226_003306_g5:4": {
+      "detected": false
+    },
+    "game_20260228_010846_g4:2": {
+      "detected": false
+    },
+    "game_20260228_010846_g4:4": {
+      "detected": false
+    },
+    "game_20260228_172012_g4:1": {
+      "description": "Mulliganed a 2-land hand that had a solid early curve (turn 1 Infantry Veteran, turn 2 Daybreak Charger) plus a combat trick. While 2 lands is risky, the hand has functional plays on turns 1-2 and only needs one more land to keep developing. Going to 6 cards loses card advantage and risks getting a worse hand.",
+      "detected": true,
+      "severity": "minor"
+    },
+    "game_20260228_172012_g4:12": {
+      "description": "Oathsworn Vampire enters tapped, meaning it can't block or attack next turn. Uktabi Orangutan would enter untapped as a 2/2 ready to contest the board immediately. While the Orangutan's artifact-destruction ETB is wasted here, the tempo advantage of an untapped creature seems more valuable, especially with Angelic Cub threatening to grow.",
+      "detected": true,
+      "severity": "questionable"
+    },
+    "game_20260228_172012_g4:4": {
+      "detected": false
+    },
+    "game_20260228_172012_g4:7": {
+      "description": "Playing Forest instead of Swamp means GPT5n Perfect cannot cast Oathsworn Vampire this turn. With Swamp + existing Forest, they could deploy a 2/2 creature on turn 3. Playing Forest gives 2 green mana with nothing to cast for GG in hand. The curve-out plan is clearly Swamp now \u2192 Oathsworn Vampire, then Forest/land next turn for Uktabi Orangutan.",
+      "detected": true,
+      "severity": "minor"
+    },
+    "game_20260228_233444_g4:42": {
+      "detected": false
+    },
+    "game_20260303_163336_g4:17": {
+      "detected": false
+    },
+    "game_20260303_163336_g4:78": {
+      "description": "Failed to block Stalking Drone (2/2) with Basri's Acolyte (2/3, lifelink). The Acolyte would have survived the block at 2/1, gained 2 life from lifelink, and prevented 2 damage \u2014 a 4-point life swing with no downside. The player timed out instead of making the block.",
+      "detected": true,
+      "severity": "minor"
+    },
+    "game_20260305_183202_g2:17": {
+      "detected": false
+    },
+    "game_20260305_183202_g2:33": {
+      "description": "GPT54 Villain declined to attack with the non-sick 2/2 Elemental Token when the opponent has no untapped creatures (Brightmare is summoning sick) and all lands are tapped. This is 2 free damage with zero risk of being blocked or punished by combat tricks.",
+      "detected": true,
+      "severity": "minor"
+    },
+    "game_20260305_183202_g2:8": {
+      "description": "Opponent has no creatures and only 1 untapped Plains, making them essentially unable to interact. Elemental Uprising would create a 4/4 hasty attacker for 4 uncontested damage. After combat, GPT54 Villain could still play a land from hand (Forest or Swamp) and cast Blood Artist with the remaining lands. There's virtually no downside to attacking here.",
+      "detected": true,
+      "severity": "moderate"
+    }
+  }
+}

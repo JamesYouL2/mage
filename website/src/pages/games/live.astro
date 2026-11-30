@@ -1,0 +1,90 @@
+---
+import Base from '../../layouts/Base.astro';
+import '../../styles/game-renderer.css';
+import '../../styles/game-viewer.css';
+import '../../styles/game-header.css';
+import '../../styles/shared.css';
+---
+
+<Base title="Live Game" wide>
+  <div id="live-visualizer" data-spectator-mode="live">
+    <div id="connection-status">Connecting to game server...</div>
+
+    <div id="game-ui" class="hidden">
+      <!-- Header -->
+      <div id="game-header" class="game-header-bar surface-card">
+        <div id="game-title">Live Game</div>
+        <div id="turn-info"></div>
+      </div>
+
+      <!-- Main content: board left, log right -->
+      <div id="game-content">
+        <div id="game-left">
+          <!-- Stack (left sidebar) -->
+          <div id="stack-section">
+            <div class="section-title">Stack</div>
+            <div id="stack-cards" class="cards-row"></div>
+          </div>
+
+          <!-- Board: 2x2 player grid -->
+          <div id="players-grid"></div>
+        </div>
+
+        <div id="game-right">
+          <div class="game-log">
+            <div class="game-log-header">
+              <span class="section-title">Game Log</span>
+            </div>
+            <div id="log-list" class="game-log-list"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Position layer for OBS positioned mode -->
+      <div id="position-layer" class="position-layer hidden"></div>
+
+      <!-- Card preview (hover) -->
+      <div id="card-preview" class="hidden">
+        <img id="preview-image" alt="" />
+        <div class="card-meta">
+          <div class="card-name-row">
+            <div id="preview-name" class="card-name"></div>
+            <div id="preview-cost" class="card-cost"></div>
+          </div>
+          <div id="preview-type" class="card-type"></div>
+          <pre id="preview-rules" class="card-rules"></pre>
+          <div id="preview-stats" class="card-stats"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</Base>
+
+<style>
+  #live-visualizer {
+    font-family: system-ui, -apple-system, sans-serif;
+  }
+
+  #connection-status {
+    text-align: center;
+    padding: 4rem 0;
+    color: var(--text-muted);
+  }
+
+  #connection-status.error {
+    color: var(--accent-primary);
+    padding: 0.5rem 1rem;
+  }
+
+  #turn-info {
+    font-size: 0.85rem;
+    color: var(--text-muted);
+    text-align: right;
+  }
+</style>
+
+<script>
+  import { initSpectatorPage } from "../../scripts/init-spectator-page.js";
+
+  void initSpectatorPage();
+</script>

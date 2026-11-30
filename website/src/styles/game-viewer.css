@@ -1,0 +1,257 @@
+/**
+ * game-viewer.css — styles for the GameViewer widget.
+ *
+ * Extracted from [...slug].astro so the viewer module can be reused
+ * by the blunder audit UI and other consumers.
+ */
+
+/* Transport */
+#transport {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.35rem 0.75rem;
+  margin-bottom: 0.5rem;
+}
+
+.transport-buttons {
+  display: flex;
+  gap: 0.25rem;
+  flex-shrink: 0;
+}
+
+.transport-buttons button {
+  background: var(--border-default);
+  color: #e0e0e0;
+  border: 1px solid #1a4a8a;
+  border-radius: 4px;
+  padding: 0.35rem 0.6rem;
+  cursor: pointer;
+  font-family: var(--font-mono, monospace);
+  font-size: 0.9rem;
+  transition: background 0.15s;
+}
+
+.transport-buttons button:hover {
+  background: #1a4a8a;
+}
+
+.transport-buttons button.active {
+  background: var(--accent-primary);
+  border-color: var(--accent-primary);
+  color: #fff;
+}
+
+#slider-container {
+  flex: 1;
+  min-width: 100px;
+  position: relative;
+}
+
+#slider {
+  width: 100%;
+  accent-color: var(--accent-primary);
+}
+
+/* Unified snapshot position: editable input + total */
+.snapshot-position {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.15rem;
+  background: var(--border-default);
+  border: 1px solid #1a4a8a;
+  border-radius: 4px;
+  padding: 0.3rem 0.5rem;
+  font-family: var(--font-mono, monospace);
+  font-size: 0.9rem;
+  color: var(--text-muted);
+  flex-shrink: 0;
+  cursor: text;
+}
+
+.snapshot-position:focus-within {
+  border-color: var(--accent-primary);
+}
+
+#snapshot-jump {
+  width: 3.5em;
+  background: none;
+  color: #e0e0e0;
+  border: none;
+  padding: 0;
+  font: inherit;
+  text-align: right;
+}
+
+/* Hide spin buttons on number input */
+#snapshot-jump::-webkit-inner-spin-button,
+#snapshot-jump::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+#snapshot-jump { -moz-appearance: textfield; }
+
+#snapshot-jump:focus {
+  outline: none;
+}
+
+/* Turn boundary markers on slider */
+.turn-markers {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  pointer-events: none;
+}
+
+.turn-marker {
+  position: absolute;
+  top: 0;
+  width: 1px;
+  height: 100%;
+  background: rgba(255, 255, 255, 0.18);
+  pointer-events: none;
+  z-index: 1;
+}
+
+/* Annotation markers on slider */
+.annotation-markers {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  pointer-events: none;
+}
+
+.annotation-marker {
+  position: absolute;
+  bottom: 0;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  transform: translateX(-50%);
+  pointer-events: auto;
+  cursor: pointer;
+  z-index: 2;
+}
+
+.annotation-marker.severity-major { background: #e74c3c; }
+.annotation-marker.severity-moderate { background: #e67e22; }
+.annotation-marker.severity-minor { background: #f1c40f; }
+.annotation-marker.severity-questionable { background: #888; }
+
+/* Two-column layout */
+#game-content {
+  display: flex;
+  gap: 0.5rem;
+  align-items: flex-start;
+}
+
+#game-left {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  gap: 0.5rem;
+  align-items: flex-start;
+  position: relative;
+}
+
+#game-right {
+  flex: 0 1 440px;
+  min-width: 0;
+}
+
+/* Action log */
+#action-log {
+  padding: 0.5rem 0.75rem;
+  position: sticky;
+  top: 0.5rem;
+}
+
+.action-log-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 0.4rem;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+}
+
+.log-filters {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  flex-wrap: wrap;
+}
+
+#player-filter,
+#event-type-filter {
+  background: var(--border-default);
+  color: #e0e0e0;
+  border: 1px solid #1a4a8a;
+  border-radius: 4px;
+  padding: 0.2rem 0.3rem;
+  font-size: 0.9rem;
+  cursor: pointer;
+}
+
+.filter-checkbox {
+  font-size: 0.9rem;
+  color: #888;
+  cursor: pointer;
+  user-select: none;
+}
+
+.filter-checkbox input {
+  margin-right: 2px;
+  accent-color: var(--accent-primary);
+}
+
+#llm-toggle-label {
+  font-size: 0.9rem;
+  color: #888;
+  cursor: pointer;
+  user-select: none;
+}
+
+#llm-toggle {
+  margin-right: 4px;
+  accent-color: var(--accent-primary);
+}
+
+#action-list {
+  overflow-y: auto;
+  overflow-x: hidden;
+  font-size: 0.9rem;
+  line-height: 1.35;
+  word-break: break-word;
+}
+
+/* Responsive */
+@media (max-width: 600px) {
+  #transport {
+    flex-wrap: wrap;
+  }
+
+  #slider-container {
+    flex-basis: 100%;
+    order: 10;
+  }
+}
+
+@media (max-width: 900px) {
+  #game-content {
+    flex-direction: column;
+  }
+
+  #game-left {
+    width: 100%;
+  }
+
+  #game-right {
+    width: 100%;
+    flex-basis: auto;
+  }
+}

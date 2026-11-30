@@ -47,8 +47,13 @@ public class MatchOptions implements Serializable {
     protected MatchBufferTime matchBufferTime = MatchBufferTime.NONE; // additional/buffer time limit for each priority before real time ticking starts
     protected MulliganType mulliganType = MulliganType.GAME_DEFAULT;
 
+    protected boolean skipInitShuffling;
+    protected String choosingPlayerName; // null = random die roll, non-null = player with this name wins the toss
+
     protected Collection<DeckCardInfo> perPlayerEmblemCards = Collections.emptySet();
     protected Collection<DeckCardInfo> globalEmblemCards = Collections.emptySet();
+
+    protected String gameLogDir;
 
     public MatchOptions(String name, String gameType, boolean multiPlayer) {
         this.name = name;
@@ -286,6 +291,22 @@ public class MatchOptions implements Serializable {
         return mulliganType;
     }
 
+    public boolean isSkipInitShuffling() {
+        return skipInitShuffling;
+    }
+
+    public void setSkipInitShuffling(boolean skipInitShuffling) {
+        this.skipInitShuffling = skipInitShuffling;
+    }
+
+    public String getChoosingPlayerName() {
+        return choosingPlayerName;
+    }
+
+    public void setChoosingPlayerName(String choosingPlayerName) {
+        this.choosingPlayerName = choosingPlayerName;
+    }
+
     public Collection<DeckCardInfo> getPerPlayerEmblemCards() {
         return perPlayerEmblemCards;
     }
@@ -300,5 +321,13 @@ public class MatchOptions implements Serializable {
 
     public void setGlobalEmblemCards(Collection<DeckCardInfo> globalEmblemCards) {
         this.globalEmblemCards = globalEmblemCards;
+    }
+
+    public String getGameLogDir() {
+        return gameLogDir;
+    }
+
+    public void setGameLogDir(String gameLogDir) {
+        this.gameLogDir = gameLogDir;
     }
 }

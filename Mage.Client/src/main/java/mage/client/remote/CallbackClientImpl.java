@@ -16,6 +16,7 @@ import mage.client.util.audio.AudioManager;
 import mage.client.util.object.SaveObjectUtil;
 import mage.interfaces.callback.CallbackClient;
 import mage.interfaces.callback.ClientCallback;
+import mage.interfaces.callback.ClientCallbackMethod;
 import mage.interfaces.callback.ClientCallbackType;
 import mage.remote.ActionData;
 import mage.remote.Session;
@@ -31,6 +32,8 @@ import java.awt.*;
 import java.awt.event.KeyEvent;
 import java.util.List;
 import java.util.*;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentMap;
 
 /**
  * Client side implementation (process commands from a server)
@@ -44,11 +47,13 @@ public class CallbackClientImpl implements CallbackClient {
     private final MageFrame frame;
     private final Map<ClientCallbackType, Integer> lastMessages;
     private final Map<UUID, GameClientMessage> firstGameData;
+    private final ConcurrentMap<UUID, PendingGameView> pendingGameViews;
 
     public CallbackClientImpl(MageFrame frame) {
         this.frame = frame;
         this.lastMessages = new HashMap<>();
         this.firstGameData = new HashMap<>();
+        this.pendingGameViews = new ConcurrentHashMap<>();
         Arrays.stream(ClientCallbackType.values()).forEach(t -> this.lastMessages.put(t, 0));
     }
 
@@ -57,6 +62,7 @@ public class CallbackClientImpl implements CallbackClient {
         // must clean temp data for each new connection
         this.lastMessages.clear();
         this.firstGameData.clear();
+        this.pendingGameViews.clear();
     }
 
     @Override
@@ -72,6 +78,7 @@ public class CallbackClientImpl implements CallbackClient {
         if (callback.getData() instanceof GameClientMessage) {
             firstGameData.putIfAbsent(callback.getObjectId(), (GameClientMessage) callback.getData());
         }
+        rememberPendingGameView(callback);
 
         // all GUI related code must be executed in swing thread
         SwingUtilities.invokeLater(() -> {
@@ -158,6 +165,7 @@ public class CallbackClientImpl implements CallbackClient {
                     case WATCHGAME: {
                         TableClientMessage message = (TableClientMessage) callback.getData();
                         watchGame(message.getCurrentTableId(), message.getParentTableId(), callback.getObjectId());
+                        applyPendingGameViewIfNeeded(callback.getObjectId());
                         break;
                     }
 
@@ -247,7 +255,16 @@ public class CallbackClientImpl implements CallbackClient {
                         GamePanel panel = MageFrame.getGame(callback.getObjectId());
                         if (panel != null) {
                             appendJsonEvent("GAME_INIT", callback.getObjectId(), callback.getData());
-                            panel.init(callback.getMessageId(), (GameView) callback.getData(), true);
+                            if (shouldApplyGameInit(panel, callback.getMessageId())) {
+                                panel.init(callback.getMessageId(), (GameView) callback.getData(), true);
+                            }
+                            clearPendingGameView(callback.getObjectId(), callback.getMessageId());
+                        } else {
+                            // Not an error: GAME_INIT can arrive before WATCHGAME creates the
+                            // panel; rememberPendingGameView buffered it for application in
+                            // applyPendingGameViewIfNeeded once the panel exists.
+                            logger.info("GAME_INIT received for game " + callback.getObjectId()
+                                    + " before its panel exists — buffered for watch pane creation");
                         }
                         break;
                     }
@@ -256,11 +273,14 @@ public class CallbackClientImpl implements CallbackClient {
                         GameClientMessage message = (GameClientMessage) callback.getData();
                         GamePanel panel = MageFrame.getGame(callback.getObjectId());
                         if (panel != null) {
+                            logger.info("GAME_OVER received for game " + callback.getObjectId() + ", panel found, calling endMessage");
                             Session session = SessionHandler.getSession();
                             if (session.isJsonLogActive()) {
                                 appendJsonEvent("GAME_OVER", callback.getObjectId(), message);
                             }
                             panel.endMessage(callback.getMessageId(), message.getGameView(), message.getOptions(), message.getMessage());
+                        } else {
+                            logger.error("GAME_OVER received for game " + callback.getObjectId() + " but panel is NULL - endMessage will not be called!");
                         }
                         break;
                     }
@@ -411,6 +431,7 @@ public class CallbackClientImpl implements CallbackClient {
                         if (panel != null) {
                             appendJsonEvent("GAME_UPDATE", callback.getObjectId(), callback.getData());
                             panel.updateGame(callback.getMessageId(), (GameView) callback.getData(), true, null, null); // update after undo wtf?! // TODO: clean dialogs?!
+                            clearPendingGameView(callback.getObjectId(), callback.getMessageId());
                         }
                         break;
                     }
@@ -444,6 +465,7 @@ public class CallbackClientImpl implements CallbackClient {
                         if (panel != null) {
                             appendJsonEvent("GAME_INFORM", callback.getObjectId(), message);
                             panel.inform(callback.getMessageId(), message.getGameView(), message.getMessage());
+                            clearPendingGameView(callback.getObjectId(), callback.getMessageId());
                         }
                         break;
                     }
@@ -709,6 +731,54 @@ public class CallbackClientImpl implements CallbackClient {
         } catch (Exception ex) {
             handleException(ex);
         }
+    }
+
+    private void rememberPendingGameView(ClientCallback callback) {
+        GameView gameView = switch (callback.getMethod()) {
+            case GAME_INIT, GAME_UPDATE -> callback.getData() instanceof GameView directView ? directView : null;
+            case GAME_UPDATE_AND_INFORM -> callback.getData() instanceof GameClientMessage message
+                    ? message.getGameView()
+                    : null;
+            default -> null;
+        };
+        if (gameView == null) {
+            return;
+        }
+        pendingGameViews.compute(
+                callback.getObjectId(),
+                (gameId, current) -> {
+                    PendingGameView incoming = new PendingGameView(callback.getMessageId(), gameView);
+                    if (current == null) {
+                        return incoming;
+                    }
+                    return incoming.messageId() >= current.messageId() ? incoming : current;
+                }
+        );
+    }
+
+    private void applyPendingGameViewIfNeeded(UUID gameId) {
+        PendingGameView pending = pendingGameViews.get(gameId);
+        if (pending == null) {
+            return;
+        }
+        GamePanel panel = MageFrame.getGame(gameId);
+        if (panel == null || !shouldApplyGameInit(panel, pending.messageId())) {
+            return;
+        }
+        logger.info("Applying buffered GameView for game " + gameId + " after watch pane creation");
+        panel.init(pending.messageId(), pending.gameView(), true);
+        clearPendingGameView(gameId, pending.messageId());
+    }
+
+    private void clearPendingGameView(UUID gameId, int messageId) {
+        pendingGameViews.computeIfPresent(
+                gameId,
+                (ignoredGameId, pending) -> pending.messageId() <= messageId ? null : pending
+        );
+    }
+
+    private static boolean shouldApplyGameInit(GamePanel panel, int messageId) {
+        return panel.isMissGameData() || messageId > panel.getLastGameMessageId();
     }
 
     protected void sideboard(Deck deck, UUID currentTableId, UUID parentTableId, int time) {

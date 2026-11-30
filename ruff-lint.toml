@@ -1,0 +1,76 @@
+target-version = "py311"
+line-length = 120
+
+[lint]
+select = [
+    "E",    # pycodestyle errors
+    "W",    # pycodestyle warnings
+    "F",    # pyflakes
+    "I",    # isort
+    "UP",   # pyupgrade
+    "B",    # flake8-bugbear
+    "SIM",  # flake8-simplify
+    "RUF",  # ruff-specific rules
+    "PLC0415",  # import-outside-toplevel
+    "T10",  # flake8-debugger: catch leftover pdb/breakpoint() calls
+    "ISC",  # flake8-implicit-str-concat: catch accidental string concatenation
+    "PIE",  # flake8-pie: unnecessary pass, startswith tuple, etc.
+    "LOG",  # flake8-logging: proper logging patterns
+    "TID",  # flake8-tidy-imports: import clarity
+    "RET",  # flake8-return: consistent return patterns
+    "PERF", # perflint: catch inefficient patterns
+    "BLE001",  # blind-except
+    "DTZ005",  # datetime.now without tz
+    "DTZ007",  # datetime.strptime without zone
+    "A002",  # builtin argument shadowing
+    "ANN401",  # Any in public signatures
+    "C4",   # flake8-comprehensions: unnecessary comprehension patterns
+    "ERA",  # eradicate: commented-out code
+    "N",    # pep8-naming: naming conventions
+    "PT",   # flake8-pytest-style: pytest best practices
+    "S",    # flake8-bandit: security checks
+    "ARG",  # flake8-unused-arguments
+    "FBT",  # flake8-boolean-trap: boolean positional arguments
+]
+ignore = [
+    "SIM105",  # contextlib.suppress - try/except/pass is fine
+    "SIM115",  # context manager for open - not always appropriate
+    "PERF203", # try-except in loop - intentional for fault tolerance
+    "PT015",  # assert-False - used as unreachable-code marker in production scripts
+    "PT018",  # composite assertions - intentional isinstance+truthy checks
+    "PT019",  # fixture-param-without-value - idiomatic side-effect fixture pattern
+    "S101",   # assert - used pervasively for fail-fast validation
+    "S311",   # non-crypto random - game/matchmaking randomization, not security
+    "S603",   # subprocess-without-shell-equals-true - all subprocess calls are intentional
+    "S607",   # partial-path subprocess - mvn/git/java expected on PATH
+    "S314",   # xml.etree - parsing trusted local XMage config files
+    "SIM401", # dict-get-or-default - conflicts with no-fallback lint (AGENTS.md)
+]
+external = []
+
+[lint.flake8-tidy-imports.banned-api]
+"typing.cast".msg = "Don't use cast — fix the underlying types or use assert to narrow."
+
+[lint.isort]
+known-first-party = ["magebench"]
+
+[lint.pycodestyle]
+max-line-length = 120
+
+[lint.per-file-ignores]
+"tests/**" = [
+    "S105", "S106", "S108", "S310",   # test data: fake credentials, /tmp paths, localhost URLs
+    "ERA001",                          # documentation comments that look like code
+    "N815",                            # inputSchema — MCP protocol field name
+]
+"src/magebench/pilot/pilot.py" = ["N815"]  # inputSchema — MCP protocol field name
+"src/magebench/game/game_export_types.py" = ["ANN401", "N815", "RUF022", "SIM108", "TID251", "UP035"]
+"src/magebench/cli/add_missing_jumpstart_themes.py" = ["ERA001"]  # deck-variant section labels
+"src/magebench/analysis/blunder/blunder_audit.py" = ["B904"]
+"src/magebench/analysis/blunder/blunder_eval.py" = ["I001", "TID251"]
+"src/magebench/analysis/blunder/blunder_eval_common.py" = ["I001"]
+"src/magebench/analysis/blunder/extract_decisions.py" = ["I001"]
+"src/magebench/game/game_exports.py" = ["ANN401"]
+"src/magebench/cli/import_metagame.py" = ["E501"]
+"src/magebench/common/json5_utils.py" = ["ANN401"]
+"src/magebench/common/youtube_upload.py" = ["ANN401"]

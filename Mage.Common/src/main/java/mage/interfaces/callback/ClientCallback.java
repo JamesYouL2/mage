@@ -1,10 +1,12 @@
 package mage.interfaces.callback;
 
+import mage.game.BridgeLogEntry;
 import mage.remote.traffic.ZippedObject;
 import mage.utils.CompressUtil;
 import mage.util.ThreadUtils;
 
 import java.io.Serializable;
+import java.util.List;
 import java.util.UUID;
 
 /**
@@ -26,6 +28,7 @@ public class ClientCallback implements Serializable {
     private Object data;
     private ClientCallbackMethod method;
     private int messageId;
+    private List<BridgeLogEntry> bridgeEvents;
 
     public ClientCallback(ClientCallbackMethod method, UUID objectId) {
         this(method, objectId, null);
@@ -39,6 +42,18 @@ public class ClientCallback implements Serializable {
         this.method = method;
         this.objectId = objectId;
         this.setData(data, useCompress);
+    }
+
+    /**
+     * Copy for fan-out: broadcasts reuse one instance across sessions, but each session
+     * assigns its own messageId, so it must mutate a private copy (data is shared by
+     * reference and never re-compressed; messageId starts fresh).
+     */
+    public ClientCallback(ClientCallback other) {
+        this.method = other.method;
+        this.objectId = other.objectId;
+        this.data = other.data;
+        this.bridgeEvents = other.bridgeEvents;
     }
 
     private void simulateBadConnection() {
@@ -97,6 +112,14 @@ public class ClientCallback implements Serializable {
 
     public int getMessageId() {
         return messageId;
+    }
+
+    public List<BridgeLogEntry> getBridgeEvents() {
+        return bridgeEvents;
+    }
+
+    public void setBridgeEvents(List<BridgeLogEntry> bridgeEvents) {
+        this.bridgeEvents = bridgeEvents;
     }
 
     public String getInfo() {

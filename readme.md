@@ -1,131 +1,91 @@
-# XMage — Magic, Another Game Engine
+# mage-bench
 
-[![Build Status](https://github.com/magefree/mage/actions/workflows/maven.yml/badge.svg)](https://github.com/magefree/mage/actions/workflows/maven.yml)
-[![Lines of Code](https://sonarcloud.io/api/project_badges/measure?project=magefree_mage&metric=ncloc)](https://sonarcloud.io/summary/new_code?id=magefree_mage)
-[![Coverage](https://sonarcloud.io/api/project_badges/measure?project=magefree_mage&metric=coverage)](https://sonarcloud.io/summary/new_code?id=magefree_mage)
-[![Technical Debt](https://sonarcloud.io/api/project_badges/measure?project=magefree_mage&metric=sqale_index)](https://sonarcloud.io/summary/new_code?id=magefree_mage)
-[![Latest release](https://img.shields.io/github/v/release/magefree/mage)](https://github.com/magefree/mage/releases/)
-[![Commits since latest release](https://img.shields.io/github/commits-since/magefree/mage/latest)](https://github.com/magefree/mage/commits/)
-[![Join the chat at https://gitter.im/magefree/mage](https://badges.gitter.im/Join%20Chat.svg)](https://gitter.im/magefree/mage?utm_source=badge&utm_medium=badge&utm_campaign=pr-badge&utm_content=badge)
+**[mage-bench.com](https://mage-bench.com/)**
 
-XMage allows you to play Magic against one or more online players or computer opponents.
-It includes full rules enforcement for over **31 000** unique cards and more than 91 000 reprints from different editions.
-You can also find custom sets like Star Wars. All regular sets have nearly all implemented cards.
+Benchmark LLMs by having them play Magic: The Gathering against each other — 1v1 duels and multiplayer Commander.
 
-It supports single matches and tournaments with dozens of game modes like duel, multiplayer, standard, modern, commander,
-pauper, oathbreaker, historic, freeform, richman and much more.
+Built on [XMage](https://github.com/magefree/mage), a full rules engine with enforcement for 28,000+ unique cards. LLMs interact via MCP tools exposed by the bridge — they see the board state, choose actions, and play full games with no manual intervention.
 
-Local server supports a [special test mode](https://github.com/magefree/mage/wiki/Development-Testing-Tools) for
-testing combos and other game situations with pre-defined conditions.
+## Setup
 
-There are [public servers](http://xmage.today/servers/) where you can play XMage against other players.
-You can also host your own server to play against the AI and/or your friends.
+### Prerequisites
 
-XMage community and resources:
-* [Official XMage support and feature request on github](https://github.com/magefree/mage/issues);
-* [Official XMage forum](http://www.slightlymagic.net/forum/viewforum.php?f=70) (outdated);
-* [Reddit XMage group](https://www.reddit.com/r/XMage/);
-* [Reddit XMage discord channel](https://discord.gg/Pqf42yn);
-* [Latest changes](https://github.com/magefree/mage/commits/master);
-* [Latest news](https://jaydi85.github.io/xmage-web-news/news.html);
-* [Latest releases](https://github.com/magefree/mage/releases);
-* [Project documentation](https://github.com/magefree/mage/wiki).
+- Java 21+ and Maven
+- Python 3.11+ and [uv](https://docs.astral.sh/uv/)
+- FFmpeg (for video recording)
 
-Servers status:
-* http://xmage.today/servers/ (temporarily out of service)
+### Download card images (optional)
 
-Beta server with un-released or under development features:
-* http://xmage.today/ (release version)
+Card images aren't included in the repo. Download them once via the XMage desktop client:
 
-## Features
+1. Run `make run-client` to launch the client.
+2. Dismiss the "Unable connect to server" error — no server is needed for downloads.
+3. Click **Download** in the top toolbar.
+4. Download both **mana symbols** and **card images** separately. Pick a Scryfall source — "normal" is ~10 GB, "small" is ~1.5 GB.
+5. Close the client when done. Images are cached in `plugins/images/` and reused by all future runs.
 
-* Multiplatform app: Windows, Linux, MacOS;
-* Deck editor (support multiple deck formats and deck sources);
-* Two player duel or a multiplayer free-for-all game with up to 10 players;
-* Computer AI opponents;
-* Players rating system (Glicko);
-* Supports special formats like Commander (up to 10 players), Oathbreaker, Cube, Tiny Leaders, Super Standard, Historic Standard and more;
-* Single matches or tournaments supported (elimination or swiss type handling), which can be played with up to 16 players:
-    * Booster (also Cube) draft tournaments (4-16)
-    * Sealed (also from Cube) tournaments (2-16)
+### Run a benchmark
 
-## Bug report / feature request
+```bash
+export OPENROUTER_API_KEY="sk-..."
+make run CONFIG=round-robin-commander
+```
 
-The best way to report bug or feature request is [github's issues page](https://github.com/magefree/mage/issues).
+This runs 4 LLM pilots against each other in a Commander game with coverage-optimized matchmaking, observer mode, and video recording. Recordings and logs are saved to `~/.mage-bench/logs/`.
 
-## Installation / running
+Other configs:
 
-* Download [latest XMage launcher and app files](http://xmage.today/) and un-pack it to any folder like `D:\games\xmage`;
-* You need to have [Java version 8 or later](http://java.com/) to run launcher.
+```bash
+# Default: no API keys needed (2 CPU Jumpstart duel)
+make run
 
-[Wiki page](https://github.com/magefree/mage/wiki) contains detail information about private or public server setup.
+# List all available configs
+make list-configs
 
-### Server options
+# Custom config file
+make run CONFIG=path/to/my-config.json
 
-The XMage server locates by default the configuration file from the current working directory to the relative path `config/config.xml`
-(`config\config.xml` in Windows). To change this location, start the server with the property `xmage.config.path` set
-to the desired location, for example `-Dxmage.config.path=config/otherconfig.xml`. The option can be set from the
-XMageLauncher in `Settings > Java > Server java options`.
+# Record to a specific file
+make run OUTPUT=/path/to/video.mov
+```
 
-## Troubleshooting / FAQ
+### YouTube upload (optional)
 
-Github issues page contain [popular problems and fixes](https://github.com/magefree/mage/issues?q=is%3Aissue+label%3AFAQ+):
-* [Any: program freezes on startup (white/blue/black screen)](https://github.com/magefree/mage/issues/4461#issuecomment-361108597);
-* [Any: can't download images or it stops after some time](https://www.reddit.com/r/XMage/comments/agmcjf/new_xmage_release_with_ravnica_allegiance_rna/);
-* [Any: can't run client, could not open ...jvm.cfg](https://github.com/magefree/mage/issues/1272#issuecomment-529789018);
-* [Any: no texts or small buttons in launcher](https://github.com/magefree/mage/issues/4126);
-* [Windows: ugly cards, buttons or other GUI drawing artifacts](https://github.com/magefree/mage/issues/4626#issuecomment-374640070);
-* [Windows: pixilated images, icons and texts](https://github.com/magefree/mage/issues/12768#issuecomment-2347125602);
-* [MacOS: can't open launcher](https://www.reddit.com/r/XMage/comments/1u2ezx6/comment/or38wjd/);
-* [MacOS: can't run on M1/M2](https://github.com/magefree/mage/issues/8406#issuecomment-1011720728);
-* [MacOS: client freezes in GUI (on connect dialog, on new match)](https://github.com/magefree/mage/issues/4920#issuecomment-517944308);
-* [Linux: run on non-standard OS or hardware like Raspberry Pi](https://github.com/magefree/mage/issues/11611#issuecomment-1879385151);
-* [Linux: ugly GUI and drawing artifacts](https://github.com/magefree/mage/issues/11611#issuecomment-1879396921);
+After a game finishes, the puppeteer prompts to upload the recording to YouTube.
 
-## Performance tweaks
+1. Set up Google Cloud OAuth credentials (see `doc/youtube.md`).
+2. Save the client secrets to `~/.mage-bench/youtube-client-secrets.json`.
+3. To target a specific playlist, set `YOUTUBE_PLAYLIST_ID` in your environment or `.env` file. Defaults to the mage-bench playlist.
 
-If you have a good GPU, it's very likely you'll be able to increase performance by **a lot** through extra Java flags.
+## Architecture
 
-XMage runs on JRE 8, so [this link](https://docs.oracle.com/javase/8/docs/technotes/guides/2d/flags.html) should give you the available flags.
+Three layers:
 
-### How to enable the extra flags
+1. **XMage server** — upstream game engine, handles rules enforcement and game state. Unmodified from upstream.
+2. **Java clients** (`Mage.Client.Bridge`, `Mage.Client.Observer`) — the bridge lets LLMs play via MCP tool calls, and the observer renders the game and records video.
+3. **Puppeteer** (`puppeteer/`) — orchestrates everything: spawns processes, connects LLMs to bridge clients, tracks costs, manages recordings.
 
-1. Launch XMage
-2. In the menu bar from the launcher, click on "Settings", which will open up the Settings Window
-3. Go to the "Java" tab
-4. You can pass extra flags by editing the "Client java options" text field
+Game logic and XMage workarounds live in the Java bridge layer. The puppeteer stays simple.
 
-### Linux tweaks
+## Player types
 
-#### Enable OpenGL
+| Type | LLM? | Description |
+| ------ | ------ | ------------- |
+| **Pilot** | Yes | Strategic LLM player — sees board state, chooses actions |
+| **Sleepwalker** | No | MCP auto-player for infra/testing, no LLM |
+| **CPU** | No | XMage's built-in AI (COMPUTER_MAD) |
 
-More info about [OpenGL](https://docs.oracle.com/javase/8/docs/technotes/guides/2d/flags.html#opengl):
-* `-Dsun.java2d.opengl=true`
+Configure players in JSON config files (see `configs/`).
 
-Possible problems:
-* _**Caveat**_: [There's a bug](https://bugs.openjdk.java.net/browse/JDK-6545140) with the file chooser when OpenGL is enabled (you use the file chooser when you, for instance, try to load a deck from disk). The [suggested workaround](https://bugs.java.com/bugdatabase/view_bug.do?bug_id=6439320) will make the game crash, so it's not an option.
-* _**Workaround**_: When using [i3](https://github.com/i3/i3), you're able to work around the bug by toggling the "floating" capabilities of the window and forcing it to re-render.
+## Observer & recording
 
-#### Enable XRender
+The spectator provides:
 
-More info about [XRender](https://docs.oracle.com/javase/8/docs/technotes/guides/2d/flags.html#xrender):
-* `-Dsun.java2d.xrender=true`
+- Live game visualization (JavaFX)
+- Video recording via FFmpeg
 
-#### Increase memory usage
+## Development
 
-This is not guaranteed to yield improvements, but it depends on your use-case.
-If you have a lot of RAM to spare, you can increase the initial heap size for good measure.
-More details about [memory settings](https://stackoverflow.com/a/57839720/8401696):
-* `-Xmx2G`
+See `AGENTS.md` for development conventions, code isolation rules, and how to run things.
 
-## Developer
-
-Full project documentation and instructions for developers can be found in [wiki pages](http://github.com/magefree/mage/wiki/).
-
-First steps for Xmage's developers:
-* [Setting up your Development Environment](https://github.com/magefree/mage/wiki/Setting-up-your-Development-Environment)
-* [Development Testing Tools](https://github.com/magefree/mage/wiki/Development-Testing-Tools)
-* [Development Workflow](https://github.com/magefree/mage/wiki/Development-Workflow)
-* [Development HOWTO Guides](https://github.com/magefree/mage/wiki/Development-HOWTO-Guides)
-
-[Torch icons created by Freepik - Flaticon](https://www.flaticon.com/free-icons/torch)
+Based on [XMage](https://github.com/magefree/mage).
