@@ -7,11 +7,9 @@ import mage.abilities.condition.Condition;
 import mage.abilities.costs.Cost;
 import mage.abilities.costs.Costs;
 import mage.abilities.costs.VariableCost;
+import mage.abilities.costs.VariableCostType;
 import mage.abilities.costs.mana.*;
 import mage.abilities.dynamicvalue.DynamicValue;
-import mage.abilities.dynamicvalue.common.SavedDamageValue;
-import mage.abilities.dynamicvalue.common.SavedDiscardValue;
-import mage.abilities.dynamicvalue.common.SavedGainedLifeValue;
 import mage.abilities.dynamicvalue.common.StaticValue;
 import mage.abilities.effects.ContinuousEffect;
 import mage.abilities.effects.Effect;
@@ -59,13 +57,14 @@ import java.text.SimpleDateFormat;
 import java.util.*;
 import java.util.function.BiFunction;
 import java.util.function.BiPredicate;
+import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.ToIntFunction;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 /**
- * @author nantuko
+ * @author nantuko, JayDi85
  */
 public final class CardUtil {
 
@@ -254,6 +253,24 @@ public final class CardUtil {
 
                 // unsupported multi-option mana types for reduce (like HybridManaCost)
                 // nothing to do
+            }
+
+            // third run - carry remaining reduction into unpaid variable mana cost ({X})
+            // it's allow to reduce cost at announce time (CR 601.2b) and and during playable calculation;
+            // it's skip additional costs (VariableCostType.ADDITIONAL, e.g. "As an additional cost
+            // to cast this spell, waterbend {X}") because mana-cost reductions in an alternative cost only reduce the spell's mana cost
+            if (restToReduce > 0) {
+                for (ManaCost manaCost : manaCosts) {
+                    if (manaCost instanceof VariableManaCost
+                            && ((VariableManaCost) manaCost).getCostType() != VariableCostType.ADDITIONAL
+                            && !manaCost.isPaid()) {
+                        VariableManaCost reducedVar = ((VariableManaCost) manaCost).copy();
+                        reducedVar.addReducedBy(restToReduce);
+                        changedCost.put(manaCost, reducedVar);
+                        restToReduce = 0;
+                        break;
+                    }
+                }
             }
         }
 
@@ -976,6 +993,9 @@ public final class CardUtil {
         return getSimpleCountersText(amount, "a", "+1/+1");
     }
 
+    /**
+     * @param amount null to use the counter's own count
+     */
     public static String getAddRemoveCountersText(DynamicValue amount, Counter counter, String description, boolean add) {
         boolean targetPlayerGets = add && (description.endsWith("player") || description.endsWith("opponent"));
         StringBuilder sb = new StringBuilder();
@@ -985,15 +1005,13 @@ public final class CardUtil {
         } else {
             sb.append(add ? "put " : "remove ");
         }
-        boolean xValue = amount.toString().equals("X");
-        if (xValue) {
-            sb.append("X ").append(counter.getName()).append(" counters");
-        } else if (amount == SavedDamageValue.MANY
-                || amount == SavedGainedLifeValue.MANY
-                || amount == SavedDiscardValue.MANY) {
-            sb.append("that many ").append(counter.getName()).append(" counters");
-        } else {
+        // The counter provides both quantity and article ("a +1/+1 counter", "two time counters")
+        // amount.toString() "1" means one per something (X or "for each")
+        String count = (amount == null) ? "" : amount.toString();
+        if (count.isEmpty() || "1".equals(count)) {
             sb.append(counter.getDescription());
+        } else {
+            sb.append(count).append(' ').append(counter.getName()).append(" counters");
         }
         if (!targetPlayerGets) {
             sb.append(add ? " on " : " from ");
@@ -1002,8 +1020,9 @@ public final class CardUtil {
             }
             sb.append(description);
         }
-        if (!amount.getMessage().isEmpty()) {
-            sb.append(xValue ? ", where X is " : " for each ").append(amount.getMessage());
+        String message = (amount == null) ? "" : amount.getMessage();
+        if (!message.isEmpty()) {
+            sb.append(count.contains("X") ? ", where X is " : " for each ").append(message);
         }
         return sb.toString();
     }
@@ -1531,6 +1550,16 @@ public final class CardUtil {
     }
 
     public static boolean castSpellWithAttributesForFree(Player player, Ability source, Game game, Cards cards, FilterCard filter, SpellCastTracker spellCastTracker, boolean playLand) {
+        return castSpellWithAttributes(player, source, game, cards, filter, spellCastTracker, playLand, true);
+    }
+
+    /**
+     * Cast one spell from among the given cards, restricted to the card parts that match the filter.
+     *
+     * @param noMana true to cast without paying its mana cost
+     */
+    public static boolean castSpellWithAttributes(Player player, Ability source, Game game, Cards cards, FilterCard filter, SpellCastTracker spellCastTracker, boolean playLand, boolean noMana) {
+        Outcome outcome = noMana ? Outcome.PlayForFree : Outcome.Benefit;
         Map<UUID, List<Card>> cardMap = new HashMap<>();
         for (Card card : cards.getCards(game)) {
             List<Card> castableComponents = getCastableComponents(card, filter, source, player, game, spellCastTracker, playLand);
@@ -1549,7 +1578,7 @@ public final class CardUtil {
                 Cards castableCards = new CardsImpl(cardMap.keySet());
                 TargetCard target = new TargetCard(0, 1, Zone.ALL, defaultFilter);
                 target.withNotTarget(true);
-                player.choose(Outcome.PlayForFree, castableCards, target, source, game);
+                player.choose(outcome, castableCards, target, source, game);
                 cardToCast = castableCards.get(target.getFirstTarget(), game);
         }
         if (cardToCast == null) {
@@ -1562,30 +1591,33 @@ public final class CardUtil {
                 .collect(Collectors.joining(" or "));
         if (partsToCast.size() < 1
                 || !player.chooseUse(
-                Outcome.PlayForFree, "Cast spell without paying its mana cost (" + partsInfo + ")?", source, game
+                outcome, (noMana ? "Cast spell without paying its mana cost (" : "Cast spell (") + partsInfo + ")?", source, game
         )) {
             return false;
         }
         partsToCast.forEach(card -> game.getState().setValue("PlayFromNotOwnHandZone" + card.getId(), Boolean.TRUE));
-        ActivatedAbility chosenAbility;
-        if (playLand) {
-            chosenAbility = player.chooseLandOrSpellAbility(cardToCast, game, true);
-        } else {
-            chosenAbility = player.chooseAbilityForCast(cardToCast, game, true);
-        }
         boolean result;
-        if (chosenAbility instanceof SpellAbility) {
-            result = player.cast(
-                    (SpellAbility) chosenAbility,
-                    game, true, new ApprovingObject(source, game)
-            );
-        } else if (playLand && chosenAbility instanceof PlayLandAbility) {
-            Card land = game.getCard(chosenAbility.getSourceId());
-            result = player.playLand(land, game, true);
-        } else {
-            result = false;
+        try {
+            ActivatedAbility chosenAbility;
+            if (playLand) {
+                chosenAbility = player.chooseLandOrSpellAbility(cardToCast, game, noMana);
+            } else {
+                chosenAbility = player.chooseAbilityForCast(cardToCast, game, noMana);
+            }
+            if (chosenAbility instanceof SpellAbility) {
+                result = player.cast(
+                        (SpellAbility) chosenAbility,
+                        game, noMana, new ApprovingObject(source, game)
+                );
+            } else if (playLand && chosenAbility instanceof PlayLandAbility) {
+                Card land = game.getCard(chosenAbility.getSourceId());
+                result = player.playLand(land, game, true);
+            } else {
+                result = false;
+            }
+        } finally {
+            partsToCast.forEach(card -> game.getState().setValue("PlayFromNotOwnHandZone" + card.getId(), null));
         }
-        partsToCast.forEach(card -> game.getState().setValue("PlayFromNotOwnHandZone" + card.getId(), null));
         if (result && spellCastTracker != null) {
             spellCastTracker.addCard(cardToCast, source, game);
         }
@@ -1658,7 +1690,11 @@ public final class CardUtil {
     }
 
     public static boolean castSingle(Player player, Ability source, Game game, Card card) {
-        return castSingle(player, source, game, card, null);
+        return castSingle(player, source, game, card, false, null);
+    }
+
+    public static boolean castSingle(Player player, Ability source, Game game, Card card, boolean noMana) {
+        return castSingle(player, source, game, card, noMana, null);
     }
 
     public static boolean castSingle(Player player, Ability source, Game game, Card card, ManaCostsImpl<ManaCost> manaCost) {
@@ -1666,115 +1702,59 @@ public final class CardUtil {
     }
 
     public static boolean castSingle(Player player, Ability source, Game game, Card card, boolean noMana, ManaCostsImpl<ManaCost> manaCost) {
-        // handle split-cards
-        if (card instanceof SplitCard) {
-            SplitCardHalf leftHalfCard = ((SplitCard) card).getLeftHalfCard();
-            SplitCardHalf rightHalfCard = ((SplitCard) card).getRightHalfCard();
-            if (manaCost != null) {
-                // get additional cost if any
-                Costs<Cost> additionalCostsLeft = leftHalfCard.getSpellAbility().getCosts();
-                Costs<Cost> additionalCostsRight = rightHalfCard.getSpellAbility().getCosts();
-                // set alternative cost and any additional cost
-                player.setCastSourceIdWithAlternateMana(leftHalfCard.getId(), manaCost, additionalCostsLeft, MageIdentifier.Default);
-                player.setCastSourceIdWithAlternateMana(rightHalfCard.getId(), manaCost, additionalCostsRight, MageIdentifier.Default);
-            }
-            // allow the card to be cast
-            game.getState().setValue("PlayFromNotOwnHandZone" + leftHalfCard.getId(), Boolean.TRUE);
-            game.getState().setValue("PlayFromNotOwnHandZone" + rightHalfCard.getId(), Boolean.TRUE);
+        ApprovingObject approvingObject = source != null ? new ApprovingObject(source, game) : null;
+        return castSingle(player, source, game, card, noMana, manaCost, approvingObject);
+    }
+
+    /**
+     * Cast single card for free or for mana cost
+     * 
+     * If you need to play land then call player.playLand instead
+     */
+    public static boolean castSingle(Player player, Ability source, Game game, Card card, boolean noMana, ManaCostsImpl<ManaCost> manaCost, ApprovingObject approvingObject) {
+        return castSingle(player, source, game, card, noMana, manaCost, approvingObject, null);
+    }
+
+    public static boolean castSingle(Player player, Ability source, Game game, Card card, boolean noMana, ManaCostsImpl<ManaCost> manaCost, ApprovingObject approvingObject, Consumer<SpellAbility> spellAbilityApplier) {
+        if (player == null || card == null) {
+            return false;
         }
-
-        // handle MDFC
-        if (card instanceof ModalDoubleFacedCard) {
-            ModalDoubleFacedCardHalf leftHalfCard = ((ModalDoubleFacedCard) card).getLeftHalfCard();
-            ModalDoubleFacedCardHalf rightHalfCard = ((ModalDoubleFacedCard) card).getRightHalfCard();
-            if (manaCost != null) {
-                // some MDFC cards are lands.  IE: sea gate restoration
-                if (!leftHalfCard.isLand(game)) {
-                    // get additional cost if any
-                    Costs<Cost> additionalCostsMDFCLeft = leftHalfCard.getSpellAbility().getCosts();
-                    // set alternative cost and any additional cost
-                    player.setCastSourceIdWithAlternateMana(leftHalfCard.getId(), manaCost, additionalCostsMDFCLeft, MageIdentifier.Default);
-                }
-                if (!rightHalfCard.isLand(game)) {
-                    // get additional cost if any
-                    Costs<Cost> additionalCostsMDFCRight = rightHalfCard.getSpellAbility().getCosts();
-                    // set alternative cost and any additional cost
-                    player.setCastSourceIdWithAlternateMana(rightHalfCard.getId(), manaCost, additionalCostsMDFCRight, MageIdentifier.Default);
-                }
-            }
-            // allow the card to be cast
-            game.getState().setValue("PlayFromNotOwnHandZone" + leftHalfCard.getId(), Boolean.TRUE);
-            game.getState().setValue("PlayFromNotOwnHandZone" + rightHalfCard.getId(), Boolean.TRUE);
-        }
-
-        // handle TDFC
-        if (card instanceof TransformingDoubleFacedCard) {
-            TransformingDoubleFacedCardHalf frontFace = ((TransformingDoubleFacedCard) card).getLeftHalfCard();
-            TransformingDoubleFacedCardHalf backFace = ((TransformingDoubleFacedCard) card).getRightHalfCard();
-
-            if (manaCost != null) {
-                // get additional cost if any
-                Costs<Cost> additionalCostsMDFCLeft = frontFace.getSpellAbility().getCosts();
-                // set alternative cost and any additional cost
-                player.setCastSourceIdWithAlternateMana(frontFace.getId(), manaCost, additionalCostsMDFCLeft, MageIdentifier.Default);
-            }
-
+        Card mainCard = card.getMainCard();
+        Set<Card> partsToCast = new LinkedHashSet<>();
+        if (mainCard instanceof SplitCard) {
+            partsToCast.add(((SplitCard) mainCard).getLeftHalfCard());
+            partsToCast.add(((SplitCard) mainCard).getRightHalfCard());
+        } else if (mainCard instanceof ModalDoubleFacedCard) {
+            partsToCast.add(((ModalDoubleFacedCard) mainCard).getLeftHalfCard());
+            partsToCast.add(((ModalDoubleFacedCard) mainCard).getRightHalfCard());
+        } else if (mainCard instanceof TransformingDoubleFacedCard) {
             // allow just the front face
-            game.getState().setValue("PlayFromNotOwnHandZone" + frontFace.getId(), Boolean.TRUE);
+            partsToCast.add(((TransformingDoubleFacedCard) mainCard).getLeftHalfCard());
+        } else if (mainCard instanceof CardWithSpellOption) {
+            partsToCast.add(((CardWithSpellOption) mainCard).getSpellCard());
         }
+        partsToCast.add(mainCard);
+        partsToCast.removeIf(Objects::isNull);
 
-        // handle adventure cards
-        if (card instanceof CardWithSpellOption) {
-            Card creatureCard = card.getMainCard();
-            Card spellCard = ((CardWithSpellOption) card).getSpellCard();
-            if (manaCost != null) {
-                // get additional cost if any
-                Costs<Cost> additionalCostsCreature = creatureCard.getSpellAbility().getCosts();
-                Costs<Cost> additionalCostsSpellCard = spellCard.getSpellAbility().getCosts();
-                // set alternative cost and any additional cost
-                player.setCastSourceIdWithAlternateMana(creatureCard.getId(), manaCost, additionalCostsCreature, MageIdentifier.Default);
-                player.setCastSourceIdWithAlternateMana(spellCard.getId(), manaCost, additionalCostsSpellCard, MageIdentifier.Default);
+        for (Card partCard : partsToCast) {
+            if (manaCost != null && !partCard.isLand(game) && partCard.getSpellAbility() != null) {
+                Costs<Cost> additionalCosts = partCard.getSpellAbility().getCosts();
+                player.setCastSourceIdWithAlternateMana(partCard.getId(), manaCost, additionalCosts, MageIdentifier.Default);
             }
-            // allow the card to be cast
-            game.getState().setValue("PlayFromNotOwnHandZone" + creatureCard.getId(), Boolean.TRUE);
-            game.getState().setValue("PlayFromNotOwnHandZone" + spellCard.getId(), Boolean.TRUE);
+            game.getState().setValue("PlayFromNotOwnHandZone" + partCard.getId(), Boolean.TRUE);
         }
-
-        // normal card
-        if (manaCost != null) {
-            // get additional cost if any
-            Costs<Cost> additionalCostsNormalCard = card.getSpellAbility().getCosts();
-            player.setCastSourceIdWithAlternateMana(card.getMainCard().getId(), manaCost, additionalCostsNormalCard, MageIdentifier.Default);
+        try {
+            SpellAbility chosenAbility = player.chooseAbilityForCast(mainCard, game, noMana);
+            if (chosenAbility != null && spellAbilityApplier != null) {
+                chosenAbility = chosenAbility.copy();
+                spellAbilityApplier.accept(chosenAbility);
+            }
+            return player.cast(chosenAbility, game, noMana, approvingObject);
+        } finally {
+            for (Card partCard : partsToCast) {
+                game.getState().setValue("PlayFromNotOwnHandZone" + partCard.getId(), null);
+            }
         }
-
-        game.getState().setValue("PlayFromNotOwnHandZone" + card.getMainCard().getId(), Boolean.TRUE);
-
-        // cast it
-        boolean result = player.cast(player.chooseAbilityForCast(card.getMainCard(), game, noMana),
-                game, noMana, new ApprovingObject(source, game));
-
-        // turn off effect after cast on every possible card-face
-        if (card instanceof SplitCard) {
-            SplitCardHalf leftHalfCard = ((SplitCard) card).getLeftHalfCard();
-            SplitCardHalf rightHalfCard = ((SplitCard) card).getRightHalfCard();
-            game.getState().setValue("PlayFromNotOwnHandZone" + leftHalfCard.getId(), null);
-            game.getState().setValue("PlayFromNotOwnHandZone" + rightHalfCard.getId(), null);
-        }
-        if (card instanceof DoubleFacedCard) {
-            DoubleFacedCardHalf leftHalfCard = ((DoubleFacedCard) card).getLeftHalfCard();
-            DoubleFacedCardHalf rightHalfCard = ((DoubleFacedCard) card).getRightHalfCard();
-            game.getState().setValue("PlayFromNotOwnHandZone" + leftHalfCard.getId(), null);
-            game.getState().setValue("PlayFromNotOwnHandZone" + rightHalfCard.getId(), null);
-        }
-        if (card instanceof CardWithSpellOption) {
-            Card creatureCard = card.getMainCard();
-            Card spellCard = ((CardWithSpellOption) card).getSpellCard();
-            game.getState().setValue("PlayFromNotOwnHandZone" + creatureCard.getId(), null);
-            game.getState().setValue("PlayFromNotOwnHandZone" + spellCard.getId(), null);
-        }
-        // turn off effect on a normal card
-        game.getState().setValue("PlayFromNotOwnHandZone" + card.getId(), null);
-        return result;
     }
 
     /**
@@ -1971,13 +1951,16 @@ public final class CardUtil {
      * @return The object stored by the tag if found, the default if not
      */
     public static <T> T getSourceCostsTag(Game game, Ability source, String tag, T defaultValue) {
+        if (defaultValue == null) {
+            throw new IllegalArgumentException("Wrong code usage: Costs tag " + tag + " must be read with a non null default value. Use checkSourceCostsTagExists");
+        }
         Map<String, Object> costTags = getSourceCostsTagsMap(game, source);
         if (costTags != null) {
             Object value = costTags.getOrDefault(tag, defaultValue);
             if (value == null) {
                 throw new IllegalStateException("Wrong code usage: Costs tag " + tag + " has value stored of type null but is trying to be read. Use checkSourceCostsTagExists");
             }
-            if (defaultValue != null && value.getClass() != defaultValue.getClass()) {
+            if (value.getClass() != defaultValue.getClass()) {
                 throw new IllegalStateException("Wrong code usage: Costs tag " + tag + " has value stored of type " + value.getClass().getName() + " different from default of type " + defaultValue.getClass().getName());
             }
             return (T) value;
@@ -2533,6 +2516,19 @@ public final class CardUtil {
     }
 
     /**
+     * One single event can be a batch (contain multiple events)
+     */
+    public static Set<UUID> getEventSources(GameEvent event) {
+        Set<UUID> res = new HashSet<>();
+        if (event instanceof BatchEvent) {
+            res.addAll(((BatchEvent<?>) event).getSourceIds());
+        } else if (event != null && event.getSourceId() != null) {
+            res.add(event.getSourceId());
+        }
+        return res;
+    }
+
+    /**
      * Prepare card name for render in card panels, popups, etc. Can show face down status and real card name instead empty string
      *
      * @param imageFileName face down status or another inner image name like Morph, Copy, etc
@@ -2560,5 +2556,49 @@ public final class CardUtil {
     public static boolean isInformationAbility(Ability ability) {
         return !ability.getEffects().isEmpty()
                 && ability.getEffects().stream().allMatch(InfoEffect.class::isInstance);
+    }
+
+    public static void informPlayersCountersChange(UUID playerId, String counterName, int oldValue, int newValue, MageItem targetObject, Game game, Ability source) {
+        int change = Math.abs(newValue - oldValue);
+        if (change == 0) {
+            return;
+        }
+
+        String etbInfo = "";
+        if (targetObject instanceof Permanent && game.getPermanentEntering(targetObject.getId()) != null) {
+            etbInfo = " as it enters the battlefield";
+        }
+
+        boolean isRemoval = newValue < oldValue;
+
+        StringBuilder sb = new StringBuilder();
+        Player addingPlayer = game.getPlayer(playerId);
+        if (addingPlayer == null && source != null) {
+            addingPlayer = game.getPlayer(source.getControllerId());
+        }
+        if (addingPlayer != null) {
+            sb.append(addingPlayer.getLogName());
+        } else {
+            sb.append("Player");
+        }
+        sb.append(isRemoval ? " removes " : " puts ");
+        sb.append(change);
+        sb.append(' ');
+        sb.append(counterName);
+        sb.append(change == 1 ? " counter " : " counters ");
+        sb.append(isRemoval ? "from " : "on ");
+        if (targetObject instanceof Player) {
+            sb.append(((Player) targetObject).getLogName());
+        } else if (targetObject instanceof MageObject) {
+            sb.append(((MageObject) targetObject).getLogName());
+        } else {
+            sb.append("object");
+        }
+        sb.append(etbInfo);
+        sb.append(", remaining ");
+        sb.append(newValue);
+        sb.append(CardUtil.getSourceLogName(game, source, targetObject.getId()));
+
+        game.informPlayers(sb.toString());
     }
 }
