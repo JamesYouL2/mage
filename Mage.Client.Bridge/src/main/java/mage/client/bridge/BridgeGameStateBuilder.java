@@ -75,6 +75,16 @@ public final class BridgeGameStateBuilder {
                     permInfo.put("id", viewLocator.getStableShortId(perm.getId(), perm, gameView));
                     permInfo.put("name", cardFormatter.safeDisplayName(perm));
                     permInfo.put("tapped", perm.isTapped());
+                    // MagicLP pilot: facts the encoder needs that the default board omits.
+                    permInfo.put("mv", perm.getManaValue());
+                    permInfo.put("is_land", perm.isLand());
+                    permInfo.put("is_creature", perm.isCreature());
+                    if (perm.getDamage() > 0) {
+                        permInfo.put("damage", perm.getDamage());
+                    }
+                    if (perm.isAttachedTo()) {
+                        permInfo.put("attached", true);
+                    }
 
                     if (perm.isCreature()) {
                         permInfo.put("power", perm.getPower());

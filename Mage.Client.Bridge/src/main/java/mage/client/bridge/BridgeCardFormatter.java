@@ -190,6 +190,10 @@ public final class BridgeCardFormatter {
             item.put("id", viewLocator.getStableShortId(card.getId(), card, gameView));
         }
         item.put("name", safeDisplayName(card));
+        // MagicLP pilot: spell, activated or triggered.
+        item.put("kind", card instanceof StackAbilityView sav
+            ? (sav.getAbilityType() == mage.constants.AbilityType.TRIGGERED_NONMANA ? "triggered" : "activated")
+            : "spell");
         addStackAbilityContext(item, card);
         if (includeRules) {
             item.put("rules", BridgePromptFormatting.stripHtmlList(card.getRules()));

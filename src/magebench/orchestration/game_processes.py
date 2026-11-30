@@ -187,10 +187,11 @@ def start_sleepwalker_client(
 ) -> subprocess.Popen:
     """Start a sleepwalker client."""
     env = {"PYTHONUNBUFFERED": "1"}
+    # MagicLP spike: MAGICLP_PILOT names a pilot script that takes sleepwalker's arguments.
+    pilot = os.environ.get("MAGICLP_PILOT")
     args = [
         sys.executable,
-        "-m",
-        "magebench.pilot.sleepwalker",
+        *([pilot] if pilot else ["-m", "magebench.pilot.sleepwalker"]),
         "--server",
         config.server,
         "--port",
