@@ -68,12 +68,13 @@ class ReplayPlayer:
 
 @dataclass
 class CpuPlayer:
-    """XMage built-in COMPUTER_MAD AI."""
+    """XMage built-in AI: COMPUTER_MAD unless `ai` names another PlayerType (e.g. COMPUTER_MAGICLP)."""
 
     name: str
     deck: str | None = None  # Path to .dck file, relative to project root
     deck_name: str | None = None
     deck_strategy: str | None = None
+    ai: str | None = None
 
 
 # Union type for all player types
@@ -680,7 +681,7 @@ class Config:
                 elif player_type == "replay":
                     self.replay_players.append(ReplayPlayer(name=name, deck=deck, script=player.get("script")))
                 elif player_type == "cpu":
-                    self.cpu_players.append(CpuPlayer(name=name, deck=deck))
+                    self.cpu_players.append(CpuPlayer(name=name, deck=deck, ai=player.get("ai")))
                 else:
                     raise AssertionError(f"Unknown player type {player_type!r}")
 
@@ -752,6 +753,8 @@ class Config:
             d = {"type": "cpu", "name": p.name}
             if p.deck:
                 d["deck"] = p.deck
+            if p.ai:
+                d["ai"] = p.ai
             players.append(d)
         if not players:
             return ""
