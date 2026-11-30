@@ -59,7 +59,7 @@ public class DraftSession {
                     remaining = (int) futureTimeout.getDelay(TimeUnit.SECONDS);
                 } else {
                     // picking not started yet
-                    remaining = draft.getPickTimeout();
+                    remaining = draft.getPickTimeout(playerId);
                 }
                 user.get().fireCallback(new ClientCallback(ClientCallbackMethod.DRAFT_INIT, draft.getId(),
                         new DraftClientMessage(getDraftView(), getDraftPickView(remaining))));
@@ -138,7 +138,7 @@ public class DraftSession {
     }
 
     public DraftPickView sendCardPick(UUID cardId, Set<UUID> hiddenCards) {
-        if (draft.addPick(playerId, cardId, hiddenCards)) {
+        if (draft.addPick(playerId, cardId, hiddenCards) != null) {
             return getDraftPickView(0);
         }
         return null;
