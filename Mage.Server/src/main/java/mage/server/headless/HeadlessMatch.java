@@ -248,6 +248,7 @@ public final class HeadlessMatch {
             row.addProperty("t", System.currentTimeMillis() / 1000);
             row.addProperty("seconds", Math.round(seconds * 10) / 10.0);
             row.addProperty("skill", cpuSkill);
+            row.addProperty("max_nodes", Integer.getInteger("xmage.ai.maxNodes", 5000));
             if (error != null) {
                 row.addProperty("error", error);
             }

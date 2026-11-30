@@ -51,8 +51,9 @@ public class ComputerPlayer6 extends ComputerPlayer {
 
     // TODO: add and research maxNodes logs, is it good to increase from 5000 to 50000 for better results?
     // TODO: increase maxNodes due AI skill level like max depth?
-    private static final int MAX_SIMULATED_NODES_PER_CALC = 5000;
-    private static final int MAX_SIMULATED_NODES_PER_ERROR = 5100; // TODO: debug only, set low value to find big calculations
+    // -Dxmage.ai.maxNodes raises the cap for every skill (each node holds a game copy, so mind the heap)
+    private static final int MAX_SIMULATED_NODES_PER_CALC = Integer.getInteger("xmage.ai.maxNodes", 5000);
+    private static final int MAX_SIMULATED_NODES_PER_ERROR = MAX_SIMULATED_NODES_PER_CALC + 100; // TODO: debug only, set low value to find big calculations
 
     // same params as Executors.newFixedThreadPool
     // no needs errors check in afterExecute here cause that pool used for FutureTask with result check already

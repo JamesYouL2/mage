@@ -17,6 +17,7 @@ import java.util.LinkedList;
 public class ComputerPlayer7 extends ComputerPlayer6 {
 
     private static final Logger logger = Logger.getLogger(ComputerPlayer7.class);
+    private static final boolean LOG_NODES = Boolean.getBoolean("xmage.ai.logNodes");
 
     private boolean allowBadMoves;
 
@@ -117,6 +118,10 @@ public class ComputerPlayer7 extends ComputerPlayer6 {
             SimulationNode2.resetCount();
             root = new SimulationNode2(null, sim, maxDepth, playerId);
             addActionsTimed(); // TODO: root can be null again after addActionsTimed O_o need to research (it's a CPU AI problem?)
+            if (LOG_NODES) {
+                // -Dxmage.ai.logNodes=true: one line per search, to see how often the node cap ends it
+                logger.warn("AI search nodes " + SimulationNode2.nodeCount + " of " + maxNodes + ", depth " + maxDepth + " (" + getName() + ")");
+            }
             if (root != null && root.children != null && !root.children.isEmpty()) {
                 logger.trace("After add actions timed: root.children.size = " + root.children.size());
                 root = root.children.get(0);
