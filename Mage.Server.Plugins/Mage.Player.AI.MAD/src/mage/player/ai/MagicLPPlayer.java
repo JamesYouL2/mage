@@ -7,6 +7,7 @@ import mage.abilities.Ability;
 import mage.abilities.ActivatedAbility;
 import mage.abilities.PlayLandAbility;
 import mage.abilities.SpellAbility;
+import mage.abilities.effects.common.AttachEffect;
 import mage.cards.Card;
 import mage.constants.AbilityType;
 import mage.constants.PhaseStep;
@@ -147,6 +148,9 @@ public class MagicLPPlayer extends ComputerPlayer7 {
             }
             String src = ability.getSourceId().toString();
             for (Ability option : options) {
+                if (noopAttach(option, game)) {
+                    continue;
+                }
                 List<Object> row = new ArrayList<>();
                 row.add(kind);
                 row.add(src);
@@ -187,6 +191,23 @@ public class MagicLPPlayer extends ComputerPlayer7 {
         activateAbility((ActivatedAbility) chosen, game);
         // Keep priority: the game asks again, with the spell on the stack, until we pass.
         return true;
+    }
+
+    /** Equip (or any attach ability) onto the permanent its source is already attached to does nothing. */
+    private static boolean noopAttach(Ability ability, Game game) {
+        if (ability.getEffects().stream().noneMatch(e -> e instanceof AttachEffect)) {
+            return false;
+        }
+        Permanent source = game.getPermanent(ability.getSourceId());
+        if (source == null || source.getAttachedTo() == null) {
+            return false;
+        }
+        for (Target target : ability.getTargets()) {
+            if (target.getTargets().contains(source.getAttachedTo())) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private List<Object> targetsOf(Ability ability, Game game) {
